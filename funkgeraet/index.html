@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Landunter: Funkgerät</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b2a33">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+@font-face{font-family:Label;src:url(vendor/barlow-condensed-600.woff2) format("woff2");font-weight:600}
+@font-face{font-family:Lcd;src:url(vendor/vt323.woff2) format("woff2")}
+:root{--sea:#0b2a33;--sea2:#06181e;--shell:#f0b310;--shell-hi:#ffd04a;--shell-lo:#b97f00;--rubber:#1b1d1e;--rubber-hi:#34383a;--print:#241a00;--lcd:#b9c79a;--lcd-ink:#1c2611;--red:#d9281c}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:radial-gradient(120% 80% at 50% 0,#164552,var(--sea) 45%,var(--sea2));color:var(--print);font:600 16px/1.2 Label,"Arial Narrow",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+[hidden]{display:none!important}
+.stage{height:100dvh;display:flex;flex-direction:column;align-items:center;padding:max(10px,env(safe-area-inset-top)) 14px max(12px,env(safe-area-inset-bottom))}
+.antenna{flex:none;width:26px;height:clamp(14px,5dvh,46px);margin-left:-230px;background:linear-gradient(90deg,#0c0d0e,#3b3f41 45%,#0c0d0e);border-radius:12px 12px 0 0}
+.radio{flex:1;min-height:0;width:100%;max-width:390px;max-height:800px;display:flex;flex-direction:column;gap:clamp(8px,1.5dvh,14px);padding:clamp(12px,2dvh,18px) 18px;border-radius:34px 34px 46px 46px;background:linear-gradient(100deg,var(--shell-hi),var(--shell) 22%,var(--shell) 78%,var(--shell-lo));box-shadow:inset 0 2px 0 #ffe79a,inset 0 -10px 18px #9a6a0066,0 0 0 7px var(--rubber),0 24px 50px #000a}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:17px}
+.led{width:14px;height:14px;border-radius:50%;background:#5b1712;box-shadow:inset 0 1px 2px #000a}
+.lcd{flex:1 1 150px;min-height:120px;display:flex;flex-direction:column;border-radius:12px;padding:10px 14px;color:var(--lcd-ink);background:linear-gradient(#aebd8d,var(--lcd));box-shadow:0 0 0 7px var(--rubber),inset 0 4px 10px #2b351a99;font:400 21px/1.05 Lcd,monospace;overflow:hidden}
+.on .lcd{background:linear-gradient(#cfe08f,#dbeaa2)}
+.lcd header{display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid #1c261155;padding-bottom:4px}
+#state{font-size:32px;line-height:1}
+#bars{display:flex;gap:3px;align-items:flex-end;height:20px}
+#bars i{width:6px;background:currentColor;opacity:.18}
+#bars i.a{opacity:1}
+#text{flex:1;overflow:auto;margin:8px 0 0;font-size:22px;touch-action:pan-y;scrollbar-width:none}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+fieldset{border:0;margin:0;padding:0;display:flex;align-items:center;gap:8px}
+legend{float:left;font-size:19px;margin-right:4px}
+.pos{position:relative}
+.pos input{position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%;cursor:pointer}
+.pos span{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;font-size:24px;background:var(--shell-lo);box-shadow:inset 0 3px 5px #0006}
+.pos input:checked+span{background:var(--rubber);color:var(--shell-hi);box-shadow:0 3px 0 #000,inset 0 1px 0 #666}
+.pos input:focus-visible+span{outline:3px solid #fff;outline-offset:2px}
+.key{min-height:46px;padding:0 16px;border-radius:12px;font-size:19px;background:var(--rubber);color:#f3efe4;box-shadow:0 4px 0 #000,inset 0 1px 0 #5a5f61}
+.key:active{transform:translateY(3px);box-shadow:0 1px 0 #000}
+.key.red{background:var(--red)}
+.grille{flex:0 1 74px;min-height:18px;border-radius:12px;background:radial-gradient(circle,#2a1d00 2.6px,transparent 3.1px) 0 0/14px 14px}
+#ptt{flex:1 1 170px;min-height:110px;border-radius:26px;background:linear-gradient(var(--rubber-hi),var(--rubber));color:#f3efe4;font-size:clamp(26px,4.2dvh,36px);line-height:1.05;box-shadow:0 8px 0 #050606,inset 0 2px 0 #62686a,inset 0 0 0 8px #0003;touch-action:none}
+#ptt small{display:block;font-size:17px;color:#c9c5b8;margin-top:8px}
+#ptt.down{transform:translateY(6px);box-shadow:0 2px 0 #050606,inset 0 0 0 5px var(--red)}
+.tx .led{background:#ff3b2b;box-shadow:0 0 12px 3px #ff3b2baa}
+.rx .led{background:#46e36a;box-shadow:0 0 12px 3px #46e36aaa}
+.call .led{animation:blink .5s steps(2) infinite;background:#ffb52b}
+@keyframes blink{50%{opacity:.2}}
+#emergency{flex:1 1 170px;min-height:110px;display:grid;grid-auto-rows:minmax(40px,1fr);gap:9px}
+#emergency .key{min-height:0}
+.nk .grille{display:none}
+.nk .lcd{flex-basis:90px}
+.nk #emergency{flex:0 0 auto;grid-auto-rows:48px}
+#emergency .key[disabled]{opacity:.45}
+.playing{background:#2f6b3a!important}
+.note{font-size:14px;line-height:1.25;text-align:center;margin:6px 0 0}
+@media(max-width:350px){.radio{padding-inline:14px}.pos span{width:42px;height:42px}.key{padding:0 11px}.row,fieldset{gap:6px}legend{font-size:17px}}
+@media(max-height:480px){.note,.antenna,.grille{display:none}.lcd,#ptt{min-height:90px}.nk #emergency{grid-template-columns:1fr 1fr;grid-auto-rows:40px}}
+@media(prefers-reduced-motion:reduce){.call .led{animation:none}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="antenna" aria-hidden="true"></div>
+  <main class="radio" id="radio">
+    <div class="top"><span>Hallig Grotersand</span><span class="led" aria-hidden="true"></span></div>
+    <section class="lcd">
+      <header><span id="state">Kanal 16</span><span id="bars" aria-hidden="true"><i style="height:30%"></i><i style="height:48%"></i><i style="height:65%"></i><i style="height:82%"></i><i style="height:100%"></i></span></header>
+      <p id="text" aria-live="polite"></p>
+    </section>
+    <div class="row">
+      <fieldset id="rounds"><legend>Runde</legend>
+        <label class="pos"><input type="radio" name="r" value="1" checked aria-label="Runde 1"><span>1</span></label>
+        <label class="pos"><input type="radio" name="r" value="2" aria-label="Runde 2"><span>2</span></label>
+        <label class="pos"><input type="radio" name="r" value="3" aria-label="Runde 3"><span>3</span></label>
+      </fieldset>
+      <button class="key" id="side" type="button">Notkanal</button>
+    </div>
+    <div class="grille" aria-hidden="true"></div>
+    <button id="ptt" type="button"></button>
+    <div id="emergency" hidden></div>
+    <p class="note">Fiete ist eine KI-Stimme. Gespräche laufen über ElevenLabs und werden dort gespeichert.</p>
+  </main>
+</div>
+<script src="vendor/elevenlabs-client-1.45.0.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
