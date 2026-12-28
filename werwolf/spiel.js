@@ -1,0 +1,282 @@
+'use strict';
+// Spielregeln ohne Netz und Oberfläche. Der Tisch hält den Zustand, die Handys bekommen nur ihre eigene Sicht.
+(function (root) {
+  const ROLLEN = {
+    wolf: { name: 'Werwolf', mehr: 'Werwölfe', text: 'Nachts sucht ihr gemeinsam ein Opfer aus. Tagsüber tut ihr so, als wärt ihr harmlos. Ihr gewinnt, sobald ihr mindestens so viele seid wie die anderen.' },
+    seherin: { name: 'Seherin', mehr: 'Seherin', text: 'Jede Nacht erfährst du von einer Person, ob sie ein Werwolf ist. Sei vorsichtig, wem du davon erzählst.' },
+    hexe: { name: 'Hexe', mehr: 'Hexe', text: 'Du hast einen Heiltrank und einen Gifttrank, jeden nur einmal. Du erfährst nachts, wen die Werwölfe erwischt haben.' },
+    jaeger: { name: 'Jäger', mehr: 'Jäger', text: 'Wenn du stirbst, hast du noch einen Schuss und nimmst jemanden mit.' },
+    wache: { name: 'Leibwache', mehr: 'Leibwache', text: 'Jede Nacht beschützt du eine Person vor den Werwölfen, auch dich selbst. Zweimal hintereinander dieselbe geht nicht.' },
+    dorf: { name: 'Dorfbewohner', mehr: 'Dorfbewohner', text: 'Du hast keine besondere Fähigkeit, nur deinen Verstand und deine Stimme. Finde die Werwölfe.' },
+  };
+  const STIMMUNG = ['Nebel', 'Sturm', 'Möwen', 'Feuerwerk', 'Glühwein', 'Heulen im Watt'];
+  const SEK = 1000;
+
+  const vorschlag = n => ({
+    wolf: n < 6 ? 1 : n < 11 ? 2 : 3, seherin: 1, hexe: n >= 6 ? 1 : 0, jaeger: n >= 7 ? 1 : 0, wache: n >= 8 ? 1 : 0,
+  });
+  const neu = () => ({ v: 0, nr: 0, phase: 'lobby', nacht: 0, spieler: [], wahl: {}, schon: true, minuten: 4, rollen: null, story: [], sage: null, sageNr: 0 });
+
+  const lebt = s => s.spieler.filter(p => p.lebt);
+  const mit = (s, r) => lebt(s).filter(p => p.rolle === r);
+  const wer = (s, id) => s.spieler.find(p => p.id === id);
+  const woelfe = s => mit(s, 'wolf');
+  const liste = n => n.length < 2 ? n.join('') : n.slice(0, -1).join(', ') + ' und ' + n.at(-1);
+
+  function mischen(a, rnd) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+  // Häufigste Stimme; bei Gleichstand null
+  function mehrheit(ids) {
+    const z = {}; for (const i of ids) if (i) z[i] = (z[i] || 0) + 1;
+    const r = Object.entries(z).sort((a, b) => b[1] - a[1]);
+    return !r.length || (r[1] && r[1][1] === r[0][1]) ? null : r[0][0];
+  }
+  function phase(s, name, now) { s.phase = name; s.nr++; s.wahl = {}; s.seit = now; s.fertig = 0; s.offen = true; s.bis = 0; }
+  function sage(s, art, fakten, ersatz) { s.sage = { nr: ++s.sageNr, art, fakten, ersatz }; }
+
+  function rollenOk(s) {
+    const r = s.rollen || vorschlag(s.spieler.length), n = s.spieler.length;
+    const sonder = Object.values(r).reduce((a, b) => a + b, 0);
+    if (n < 5) return 'Ihr braucht mindestens fünf Handys.';
+    if (sonder > n) return 'Es sind mehr Rollen als Leute.';
+    if (r.wolf < 1) return 'Ohne Werwolf wird es langweilig.';
+    if (r.wolf * 2 >= n) return 'Zu viele Werwölfe für die Runde.';
+    return '';
+  }
+  function start(s, now, rnd = Math.random) {
+    if (s.phase !== 'lobby' || rollenOk(s)) return false;
+    const r = s.rollen || vorschlag(s.spieler.length), karten = [];
+    for (const k in r) for (let i = 0; i < r[k]; i++) karten.push(k);
+    while (karten.length < s.spieler.length) karten.push('dorf');
+    const g = mischen(karten, rnd);
+    s.spieler.forEach((p, i) => { p.rolle = g[i]; p.lebt = true; p.notiz = []; });
+    Object.assign(s, { nacht: 0, heil: true, gift: true, letzteWache: null, story: [], stimmung: null, sieger: null, opfer: null, gewaehlt: null, toteJetzt: [] });
+    phase(s, 'rollen', now);
+    sage(s, 'start', `Das Spiel beginnt. Mit dabei sind ${liste(s.spieler.map(p => p.name))}. Unter ihnen ${r.wolf === 1 ? 'ist ein Werwolf' : `sind ${r.wolf} Werwölfe`}. Alle sollen jetzt heimlich auf dem eigenen Handy ihre Rolle ansehen.`,
+      `Rømø, Ende Dezember. Der Wind drückt gegen die Fenster, und draußen im Watt hat etwas geheult, das kein Hund war. Schaut jetzt heimlich auf euer Handy. Nicht alle hier sind, wer sie vorgeben zu sein.`);
+    return true;
+  }
+
+  // ---------- Was wer gerade auswählen darf ----------
+  function auswahl(s, p) {
+    const andere = lebt(s).filter(q => q !== p), namen = l => l.map(q => ({ id: q.id, name: q.name }));
+    if (s.phase === 'rollen') return [{ id: 'ok', name: 'Ich kenne meine Rolle' }];
+    if (!p.lebt && s.phase !== 'jaeger') return ['ende', 'lobby'].includes(s.phase) ? [] : STIMMUNG.map((x, i) => ({ id: 's' + i, name: x }));
+    if (s.phase === 'nacht1') {
+      if (p.rolle === 'wolf' && !schonzeit(s)) return namen(lebt(s).filter(q => q.rolle !== 'wolf'));
+      if (p.rolle === 'wache' && !schonzeit(s)) return namen(lebt(s).filter(q => q.id !== s.letzteWache));
+      return namen(andere);
+    }
+    if (s.phase === 'nacht2') {
+      if (p.rolle !== 'hexe') return namen(andere);
+      const o = wer(s, s.opfer);
+      return [
+        ...(s.heil && o ? [{ id: 'heil', name: `${o === p ? 'Dich selbst' : o.name} heilen`, art: 'heil' }] : []),
+        { id: 'nichts', name: 'Nichts tun', art: 'nichts' },
+        ...(s.gift ? andere.filter(q => q !== o).map(q => ({ id: q.id, name: `${q.name} vergiften`, art: 'gift' })) : []),
+      ];
+    }
+    if (s.phase === 'jaeger') return s.jaeger === p.id ? namen(andere) : [];
+    if (s.phase === 'tag') return [{ id: 'ok', name: 'Ich bin bereit zur Abstimmung' }];
+    if (s.phase === 'wahl') return [...namen(andere), { id: 'nichts', name: 'Enthaltung', art: 'nichts' }];
+    return [];
+  }
+  const schonzeit = s => s.schon && s.nacht === 1;
+
+  function einig(s) {
+    const w = woelfe(s).map(p => s.wahl[p.id]);
+    return w.every(Boolean) && new Set(w).size === 1;
+  }
+  function fest(s, p) {
+    if (!s.wahl[p.id]) return false;
+    if (!p.lebt && s.phase !== 'jaeger') return false;
+    return !(s.phase === 'nacht1' && p.rolle === 'wolf' && !schonzeit(s) && !einig(s));
+  }
+  function tippe(s, id, nr, was) {
+    const p = wer(s, id);
+    if (!p || nr !== s.nr || fest(s, p) || !auswahl(s, p).some(o => o.id === was)) return false;
+    if (s.wahl[id] === was) return false;
+    s.wahl[id] = was;
+    if (!p.lebt && was[0] === 's' && s.phase !== 'jaeger') s.stimmung = STIMMUNG[+was.slice(1)];
+    if (s.phase === 'nacht1' && p.lebt && p.rolle === 'seherin') {
+      const q = wer(s, was); p.notiz.push(`Nacht ${s.nacht}: ${q.name} ist ${q.rolle === 'wolf' ? 'ein Werwolf' : 'kein Werwolf'}.`);
+    }
+    return true;
+  }
+  const muessen = s => s.phase === 'jaeger' ? s.spieler.filter(p => p.id === s.jaeger) : lebt(s);
+  const fehlen = s => muessen(s).filter(p => !fest(s, p));
+
+  // ---------- Ablauf ----------
+  function nacht(s, now) {
+    s.nacht++; s.opfer = null; s.toteJetzt = [];
+    phase(s, 'nacht1', now);
+    const n = lebt(s).length;
+    sage(s, 'nacht', `Nacht ${s.nacht} bricht an. Noch ${n} leben. Alle schauen jetzt still auf ihr eigenes Handy und tippen etwas an.${schonzeit(s) ? ' In dieser ersten Nacht stirbt noch niemand, die Werwölfe lernen sich erst kennen.' : ''}${stimmung(s)}`,
+      s.nacht === 1 ? 'Es wird Nacht auf Rømø. Ab jetzt sagt niemand mehr ein Wort. Schaut still auf euer Handy.' : 'Die Sonne versinkt hinter dem Deich, und wieder wird es Nacht. Seid still und schaut auf euer Handy.');
+  }
+  function stimmung(s) { const t = s.stimmung; s.stimmung = null; return t ? ` Ein Geist wünscht sich, dass du „${t}“ einbaust.` : ''; }
+
+  function morgen(s, now) {
+    const tote = new Set();
+    let wolfOpfer = s.opfer;
+    if (wolfOpfer && s.beschuetzt === wolfOpfer) wolfOpfer = null;
+    const h = mit(s, 'hexe')[0], hw = s.hexenWahl;
+    if (h && hw === 'heil') { s.heil = false; wolfOpfer = null; }
+    else if (h && hw && hw !== 'nichts') { s.gift = false; tote.add(hw); }
+    if (wolfOpfer) tote.add(wolfOpfer);
+    s.hexenWahl = null; s.toteJetzt = [...tote];
+    const t = sterben(s, s.toteJetzt), v = wer(s, s.verdacht);
+    phase(s, 'morgen', now); s.offen = false;
+    const verd = v && v.lebt ? ` In der Nacht wurde ${v.name} vom Dorf am meisten verdächtigt.` : '';
+    s.verdachtName = v && v.lebt ? v.name : null;
+    sage(s, 'morgen', (t.length ? `Der Morgen graut. In dieser Nacht ${t.length > 1 ? 'sind' : 'ist'} ${liste(t.map(p => `${p.name} (Rolle: ${ROLLEN[p.rolle].name})`))} gestorben.` : 'Der Morgen graut. In dieser Nacht ist niemand gestorben.') + verd + stimmung(s),
+      (t.length ? `Der Morgen graut. Nicht alle sind aufgewacht. ${t.map(p => `${p.name} ist tot. Die Rolle war: ${ROLLEN[p.rolle].name}.`).join(' ')}` : 'Der Morgen graut. Ihr zählt durch, und niemand fehlt.') + (verd ? ` Am meisten verdächtigt wurde heute Nacht ${v.name}.` : ''));
+  }
+  function sterben(s, ids) {
+    const t = ids.map(i => wer(s, i));
+    for (const p of t) { p.lebt = false; p.tod = s.nacht; if (p.rolle === 'jaeger') s.jaeger = p.id; }
+    return t;
+  }
+  function sieger(s) {
+    const w = woelfe(s).length, n = lebt(s).length;
+    return !n ? 'niemand' : !w ? 'dorf' : w * 2 >= n ? 'wolf' : null;
+  }
+  // Nach jedem Tod: erst der Schuss des Jägers, dann prüfen, ob es vorbei ist.
+  function weiter(s, now, danach) {
+    if (s.jaeger && lebt(s).length) { s.danach = danach; phase(s, 'jaeger', now); return; }
+    s.jaeger = null;
+    s.sieger = sieger(s);
+    if (s.sieger) {
+      phase(s, 'ende', now); s.offen = false;
+      const w = s.spieler.filter(p => p.rolle === 'wolf').map(p => p.name);
+      const war = `${liste(w)} ${w.length > 1 ? 'waren die Werwölfe' : 'war der Werwolf'}`;
+      const t = { dorf: 'Das Dorf hat gewonnen. Alle Werwölfe sind tot.', wolf: 'Die Werwölfe haben gewonnen.', niemand: 'Niemand hat überlebt. Keine Seite gewinnt.' }[s.sieger];
+      return sage(s, 'ende', `Das Spiel ist vorbei. ${t} ${war}. Überlebt: ${liste(lebt(s).map(p => p.name)) || 'niemand'}.${stimmung(s)}`, `${t} ${war}.`);
+    }
+    if (danach === 'tag') { phase(s, 'tag', now); s.bis = now + s.minuten * 60 * SEK; } else nacht(s, now);
+  }
+  function auszaehlen(s, now) {
+    s.stimmen = lebt(s).map(p => ({ von: p.name, fuer: s.wahl[p.id] && s.wahl[p.id] !== 'nichts' ? wer(s, s.wahl[p.id]).name : null }));
+    const id = mehrheit(lebt(s).map(p => s.wahl[p.id]).filter(x => x !== 'nichts'));
+    const t = sterben(s, id ? [id] : []); s.toteJetzt = id ? [id] : [];
+    phase(s, 'urteil', now); s.offen = false;
+    const st = s.stimmen.filter(x => x.fuer).map(x => `${x.von} gegen ${x.fuer}`).join(', ');
+    const p = t[0], z = {}; for (const x of s.stimmen) if (x.fuer) z[x.fuer] = (z[x.fuer] || 0) + 1;
+    const summe = Object.entries(z).sort((a, b) => b[1] - a[1]).map(([n, k]) => `${n} ${k}`).join(', ');
+    sage(s, 'urteil', `Das Dorf hat abgestimmt. Stimmen: ${st || 'keine'}.${summe ? ` Zusammengezählt: ${summe}.` : ''} ${p ? `${p.name} muss das Dorf verlassen und stirbt. Die Rolle war: ${ROLLEN[p.rolle].name}.` : 'Es gab keine Mehrheit, niemand muss gehen.'}${stimmung(s)}`,
+      p ? `Das Dorf hat entschieden. ${p.name} muss gehen. Die Rolle war: ${ROLLEN[p.rolle].name}.` : 'Das Dorf kann sich nicht einigen. Niemand muss gehen.');
+  }
+  function schliesse(s, now, rnd) {
+    switch (s.phase) {
+      case 'rollen': return nacht(s, now);
+      case 'nacht1': {
+        const w = woelfe(s).map(p => s.wahl[p.id]).filter(Boolean);
+        if (!schonzeit(s)) s.opfer = w.length ? w[Math.floor(rnd() * w.length)] : null;
+        const g = mit(s, 'wache')[0]; s.beschuetzt = !schonzeit(s) && g ? s.wahl[g.id] || null : null; s.letzteWache = s.beschuetzt;
+        // Nur echte Verdächtigungen zählen, damit nichts über Sonderrollen durchsickert.
+        s.verdacht = mehrheit(mit(s, 'dorf').concat(mit(s, 'jaeger'), mit(s, 'hexe')).map(p => s.wahl[p.id]));
+        if (mit(s, 'hexe').length && !schonzeit(s) && (s.heil || s.gift)) return phase(s, 'nacht2', now);
+        return morgen(s, now);
+      }
+      case 'nacht2': { const h = mit(s, 'hexe')[0]; s.hexenWahl = h && s.wahl[h.id]; return morgen(s, now); }
+      case 'morgen': return weiter(s, now, 'tag');
+      case 'tag': return phase(s, 'wahl', now);
+      case 'wahl': return auszaehlen(s, now);
+      case 'urteil': return weiter(s, now, 'nacht');
+      case 'jaeger': {
+        const j = wer(s, s.jaeger), z = wer(s, s.wahl[s.jaeger]), danach = s.danach; s.jaeger = null;
+        if (!z) return weiter(s, now, danach);
+        sterben(s, [z.id]); s.toteJetzt = [z.id];
+        phase(s, 'schuss', now); s.offen = false; s.danach = danach;
+        return sage(s, 'schuss', `${j.name} war der Jäger und hat im Sterben noch geschossen. Getroffen und tot: ${z.name} (Rolle: ${ROLLEN[z.rolle].name}).`, `Ein letzter Schuss fällt. ${j.name} nimmt ${z.name} mit. Die Rolle war: ${ROLLEN[z.rolle].name}.`);
+      }
+      case 'schuss': return weiter(s, now, s.danach);
+    }
+  }
+  const PAUSE = { rollen: 1, nacht1: 6, nacht2: 5, tag: 1, wahl: 1, jaeger: 1 };
+  const MINDEST = { nacht1: 15, nacht2: 12 };
+  const LESEN = { morgen: 8, urteil: 14, schuss: 7 };
+  // Regelmäßig aufrufen. Liefert true, wenn sich etwas geändert hat.
+  function tick(s, now, rnd = Math.random) {
+    if (s.phase === 'lobby' || s.phase === 'ende') return false;
+    if (LESEN[s.phase]) { // wartet auf den Erzähler
+      if (s.offen && now >= s.fertig + LESEN[s.phase] * SEK) { schliesse(s, now, rnd); return true; }
+      return false;
+    }
+    if (s.sage) return false; // erst ausreden lassen
+    if (s.phase === 'tag' && now >= s.bis) { schliesse(s, now, rnd); return true; }
+    if (fehlen(s).length) return false;
+    if (!s.fertig) { s.fertig = now; return true; }
+    if (now >= s.fertig + PAUSE[s.phase] * SEK && now >= s.seit + (MINDEST[s.phase] || 0) * SEK) { schliesse(s, now, rnd); return true; }
+    return false;
+  }
+  // Der Erzähler ist fertig: jetzt dürfen es alle sehen.
+  function gesagt(s, nr, now, text) {
+    if (text) s.story.push(text);
+    if (!s.sage || s.sage.nr !== nr) return false;
+    s.sage = null;
+    if (!s.offen) { s.offen = true; s.fertig = now; }
+    return true;
+  }
+  function weiterKlick(s, now, rnd = Math.random) { if (s.phase !== 'lobby' && s.phase !== 'ende' && s.offen) { schliesse(s, now, rnd); return true; } return false; }
+
+  // ---------- Sicht eines Handys ----------
+  function sicht(s, id) {
+    const p = wer(s, id);
+    if (!p) return { phase: 'draussen', titel: s.phase === 'lobby' ? 'Gleich drin' : 'Die Partie läuft schon', text: s.phase === 'lobby' ? '' : 'Bei der nächsten bist du dabei. Bleib einfach auf dieser Seite.' };
+    const v = { nr: s.nr, phase: s.phase, name: p.name, nacht: /nacht|rollen|lobby/.test(s.phase), optionen: [], wahl: null };
+    if (s.phase === 'lobby') return { ...v, titel: `Moin, ${p.name}`, text: 'Du bist dabei. Gleich geht es los, sobald alle da sind.' };
+    // Ein Tod wird auf den Handys erst sichtbar, wenn der Erzähler ihn verkündet hat.
+    const frisch = !s.offen && s.toteJetzt.includes(id), lebe = p.lebt || frisch;
+    const kumpel = s.spieler.filter(q => q.rolle === 'wolf' && q !== p).map(q => q.name);
+    Object.assign(v, { lebt: lebe, rolle: { name: ROLLEN[p.rolle].name, text: ROLLEN[p.rolle].text, art: p.rolle, notiz: [...(p.rolle === 'wolf' && kumpel.length ? [`Mit dir ${kumpel.length > 1 ? 'jagen' : 'jagt'} ${liste(kumpel)}.`] : []), ...p.notiz] } });
+    if (s.phase === 'ende' && s.offen) {
+      const w = p.rolle === 'wolf', g = s.sieger === (w ? 'wolf' : 'dorf');
+      return { ...v, titel: s.sieger === 'niemand' ? 'Niemand gewinnt' : g ? 'Gewonnen' : 'Verloren', text: s.sieger === 'dorf' ? 'Alle Werwölfe sind tot.' : s.sieger === 'wolf' ? 'Die Werwölfe haben das Dorf übernommen.' : 'Auf Rømø ist es sehr still geworden.', alle: alle(s) };
+    }
+    if (!s.offen) return { ...v, titel: 'Hört zu', text: 'Der Erzähler spricht.' };
+    if (s.phase === 'jaeger') {
+      if (s.jaeger !== id) return { ...v, titel: 'Der Jäger zielt', text: 'Ein Schuss ist noch übrig.', ...(p.lebt ? {} : { alle: alle(s) }) };
+    } else if (!p.lebt) {
+      v.optionen = auswahl(s, p); v.wahl = s.wahl[id] || null;
+      return { ...v, titel: 'Du bist tot', text: s.phase === 'rollen' ? '' : 'Verrate nichts. Du kannst dem Erzähler aber eine Stimmung einflüstern.', alle: alle(s), geist: true };
+    }
+    v.optionen = auswahl(s, p); v.wahl = s.wahl[id] || null; v.fest = fest(s, p);
+    const gew = wer(s, v.wahl);
+    const T = {
+      rollen: () => ['Deine Rolle', 'Halte das Feld ganz unten gedrückt. Pass auf, dass niemand mitliest.'],
+      nacht1: () => {
+        if (p.rolle === 'wolf' && !schonzeit(s)) {
+          const m = {}; for (const q of woelfe(s)) if (q !== p && s.wahl[q.id]) (m[s.wahl[q.id]] ||= []).push(q.name);
+          v.optionen = v.optionen.map(o => ({ ...o, marke: m[o.id] ? liste(m[o.id]) : '' }));
+          if (v.fest) return ['Entschieden', `Ihr holt euch ${gew.name}.`];
+          return ['Wen holt ihr euch?', v.wahl && woelfe(s).every(q => s.wahl[q.id]) ? 'Ihr seid euch nicht einig. Tippt auf dieselbe Person.' : v.wahl ? 'Warte auf das andere Rudelmitglied, oder wähle um.' : woelfe(s).length > 1 ? 'Ihr müsst dieselbe Person wählen.' : 'Heute Nacht jagst du allein.'];
+        }
+        if (p.rolle === 'seherin') return v.fest ? [gew.rolle === 'wolf' ? 'Ein Werwolf' : 'Kein Werwolf', `${gew.name} ist ${gew.rolle === 'wolf' ? 'ein Werwolf' : 'kein Werwolf'}.`] : ['Wen durchschaust du?', 'Du erfährst, ob die Person ein Werwolf ist.'];
+        if (p.rolle === 'wache' && !schonzeit(s)) return v.fest ? ['Auf Posten', `Du bewachst ${gew === p ? 'dich selbst' : gew.name}.`] : ['Wen beschützt du?', 'Die Werwölfe kommen dort heute nicht vorbei.'];
+        if (p.rolle === 'wolf') return v.fest ? ['Gemerkt', `Auf ${gew.name} achtest du morgen.`] : ['Wer wird euch gefährlich?', 'Heute Nacht stirbt noch niemand. Tippe an, vor wem du dich in Acht nimmst.'];
+        return v.fest ? ['Gemerkt', `Du verdächtigst ${gew.name}.`] : ['Wen verdächtigst du?', 'Am Morgen erfahren alle, wer am meisten verdächtigt wurde.'];
+      },
+      nacht2: () => {
+        if (p.rolle === 'hexe') {
+          const o = wer(s, s.opfer);
+          return v.fest ? ['Erledigt', 'Der Trankschrank ist wieder zu.'] : [o && s.heil ? (o === p ? 'Es hat dich erwischt' : `Es trifft ${o.name}`) : 'Deine Tränke', s.heil && s.gift ? 'Du kannst heilen, vergiften oder nichts tun.' : s.heil ? 'Dein Gift ist schon verbraucht.' : 'Dein Heiltrank ist schon verbraucht.'];
+        }
+        return v.fest ? ['Gemerkt', `Du vertraust ${gew.name}.`] : ['Wem vertraust du?', 'Das bleibt unter uns.'];
+      },
+      jaeger: () => ['Dein letzter Schuss', 'Wen nimmst du mit?'],
+      tag: () => v.fest ? ['Bereit', 'Sobald alle bereit sind, wird abgestimmt.'] : ['Redet miteinander', 'Wer lügt? Tippe erst, wenn du dich entschieden hast.'],
+      wahl: () => v.fest ? ['Abgestimmt', gew ? `Deine Stimme geht an ${gew.name}.` : 'Du enthältst dich.'] : ['Wer muss gehen?', 'Bei Gleichstand bleiben alle.'],
+      morgen: () => ['Der Morgen graut', ergebnis(s)], urteil: () => ['Das Urteil', ergebnis(s)], schuss: () => ['Ein Schuss', ergebnis(s)],
+    }[s.phase];
+    [v.titel, v.text] = T();
+    if (v.fest) v.optionen = [];
+    return v;
+  }
+  const alle = s => s.spieler.map(q => ({ name: q.name, rolle: ROLLEN[q.rolle].name, wolf: q.rolle === 'wolf', lebt: q.lebt }));
+  function ergebnis(s) {
+    const t = s.toteJetzt.map(i => wer(s, i));
+    if (!t.length) return s.phase === 'urteil' ? 'Keine Mehrheit. Niemand muss gehen.' : 'Niemand ist gestorben.';
+    return t.map(p => `${p.name} ist tot. Rolle: ${ROLLEN[p.rolle].name}.`).join(' ');
+  }
+  root.Spiel = { ROLLEN, vorschlag, neu, start, rollenOk, tippe, tick, gesagt, weiterKlick, sicht, ergebnis, fehlen, muessen, auswahl, lebt, wer };
+})(typeof window === "undefined" ? module.exports : window);

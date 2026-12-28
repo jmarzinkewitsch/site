@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Werwölfe auf Rømø</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#10232c">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg class="szene" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <defs>
+    <linearGradient id="him" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--h1)"/><stop offset="1" stop-color="var(--h2)"/></linearGradient>
+    <linearGradient id="was" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--w1)"/><stop offset="1" stop-color="var(--w2)"/></linearGradient>
+  </defs>
+  <rect width="1200" height="800" fill="url(#him)"/>
+  <circle class="mond" cx="860" cy="250" r="120" fill="var(--mond)"/>
+  <g class="krater" fill="var(--krater)"><circle cx="820" cy="215" r="22"/><circle cx="895" cy="290" r="30"/><circle cx="900" cy="195" r="11"/><circle cx="825" cy="300" r="13"/></g>
+  <rect y="520" width="1200" height="280" fill="url(#was)"/>
+  <g stroke="var(--mond)" stroke-width="4" stroke-linecap="round" opacity=".45"><path d="M800 540h120M770 562h70M860 562h90M815 586h110M790 612h40"/></g>
+  <path d="M0 560C160 520 300 545 470 575S820 640 1200 590V800H0Z" fill="var(--d1)"/>
+  <!-- Reetdachhaus -->
+  <g>
+    <path d="M128 545V470H372V552Z" fill="var(--haus)"/>
+    <path d="M100 482C130 420 160 380 190 366H312C342 380 372 420 400 482C300 470 200 470 100 482Z" fill="var(--dach)"/>
+    <path d="M250 366H312C342 380 372 420 400 482C352 476 300 473 250 473Z" fill="#000" opacity=".22"/>
+    <rect x="214" y="338" width="26" height="36" fill="var(--haus)"/>
+    <g fill="var(--licht)"><rect x="152" y="492" width="34" height="30"/><rect x="206" y="492" width="34" height="30"/><rect x="314" y="492" width="34" height="30"/></g>
+    <path d="M264 550V490H294V552Z" fill="var(--tuer)"/>
+    <path d="M169 492V522M223 492V522M331 492V522" stroke="var(--haus)" stroke-width="4"/>
+  </g>
+  <path d="M430 800C560 640 700 560 850 548C980 538 1100 590 1200 650V800Z" fill="var(--d2)"/>
+  <!-- Wolf heult auf der Düne -->
+  <path class="wolf" transform="translate(772 338) scale(1.06)" fill="var(--wolf)" d="M108 4C104 14 98 24 92 34L84 30L82 42C74 50 66 58 62 70C52 78 42 92 36 110C28 132 24 158 20 178C12 184 0 190-14 188C-8 198 8 202 22 198L20 210H48L46 202C52 196 58 188 62 178L70 210H92L88 202C86 180 88 158 92 140C102 124 106 108 104 92C108 82 108 72 106 62C112 48 118 30 118 14L112 16Z"/>
+  <path d="M0 640C200 600 380 640 560 700S980 770 1200 720V800H0Z" fill="var(--d3)"/>
+  <g stroke="var(--gras)" stroke-width="5" stroke-linecap="round" fill="none"><path d="M70 640Q66 600 40 572M74 640Q80 596 74 560M80 642Q92 604 118 584M500 690Q492 650 466 628M506 690Q508 648 502 616M512 692Q526 654 550 640M1080 740Q1074 700 1052 676M1086 740Q1092 698 1088 664M1092 740Q1106 706 1128 692"/></g>
+</svg>
+
+<main id="tisch" hidden>
+  <section id="lobby">
+    <header><h1>Werwölfe auf Rømø</h1><p>Stellt dieses Gerät in die Mitte und dreht den Ton auf. Alle anderen scannen den Code mit dem Handy.</p></header>
+    <div class="code"><div id="qr" role="img" aria-label="QR-Code zum Mitspielen"></div><button type="button" id="kopie" class="leise">Link kopieren</button></div>
+    <form class="regeln" onsubmit="return false">
+      <h2>Rollen</h2><ul id="rollen"></ul>
+      <label class="zeile"><span>In der ersten Nacht stirbt niemand</span><input type="checkbox" id="schon"></label>
+      <label class="zeile"><span>Beratung am Tag</span><select id="minuten"><option value="2">2 Minuten</option><option value="3">3 Minuten</option><option value="4">4 Minuten</option><option value="6">6 Minuten</option><option value="10">10 Minuten</option></select></label>
+      <label class="zeile"><span>Erzähler</span><select id="stimme"><option value="live">Live, reagiert auf euch</option><option value="geraet">Computerstimme</option><option value="stumm">Nur Text</option></select></label>
+      <div class="zeile"><span id="probetext">Hört ihr ihn gut?</span><button type="button" id="probe" class="leise">Hörprobe</button></div>
+      <button type="button" id="start" class="haupt">Spiel starten</button><p id="hinweis" role="status"></p>
+    </form>
+  </section>
+  <section id="spiel" hidden>
+    <h1 id="titel"></h1><p id="uhr" hidden></p>
+    <p id="text" aria-live="polite"></p><p id="ansage"></p><ul id="stimmen"></ul>
+    <div class="knoepfe"><button type="button" id="wecken" class="haupt" hidden>Ton wieder an</button><button type="button" id="nochmal" class="haupt" hidden>Neue Partie</button><button type="button" id="weiter">Weiter</button><button type="button" id="mehrzeit">1 Minute mehr</button><button type="button" id="abbruch" class="leise">Partie abbrechen</button></div>
+  </section>
+  <footer><p id="zahl"></p><ul id="namen"></ul><div id="anfragen"></div><p id="netz" role="status"></p></footer>
+</main>
+<main id="handy" hidden></main>
+<noscript>Diese Seite braucht JavaScript.</noscript>
+
+<script src="vendor/qrcode-generator-2.0.4.js"></script>
+<script src="spiel.js"></script><script src="netz.js"></script><script src="erzaehler.js"></script><script src="handy.js"></script><script src="tisch.js"></script>
+<script>
+{
+  const kopf = '<path d="M14 6 26 26 24 44 40 72 50 80 60 72 76 44 74 26 86 6 66 20H34Z"/>';
+  window.BILD = Object.fromEntries(Object.entries({
+    wolf: kopf + '<path class="aus" d="M32 40l12 6-10 3zM68 40l-12 6 10 3zM45 68h10l-5 7z"/>',
+    seherin: '<path d="M4 50C22 24 78 24 96 50 78 76 22 76 4 50Z"/><circle class="aus" cx="50" cy="50" r="17"/><circle cx="50" cy="50" r="8"/>',
+    hexe: '<path d="M40 8h20v6h-4v20l24 40c6 10 0 18-10 18H30c-10 0-16-8-10-18l24-40V14h-4z"/><path class="aus" d="M33 64h34l8 14c2 4 0 6-4 6H29c-4 0-6-2-4-6z"/>',
+    jaeger: '<circle cx="50" cy="50" r="38"/><circle class="aus" cx="50" cy="50" r="28"/><path d="M47 4h6v34h-6zM47 62h6v34h-6zM4 47h34v6H4zM62 47h34v6H62z"/>',
+    wache: '<path d="M50 6 88 18V48C88 72 70 88 50 96 30 88 12 72 12 48V18Z"/><path class="aus" d="M50 18v64c14-6 27-18 27-34V26z"/>',
+    dorf: '<path d="M6 48 50 12 94 48 86 54V90H14V54Z"/><path class="aus" d="M42 90V64h16v26zM24 58h14v12H24zM62 58h14v12H62z"/>',
+  }).map(([k, v]) => [k, `<svg viewBox="0 0 100 100" aria-hidden="true">${v}</svg>`]));
+  let sperre; window.wachbleiben = async () => { try { if (!sperre || sperre.released) sperre = await navigator.wakeLock?.request('screen'); } catch {} };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && sperre) wachbleiben(); });
+  addEventListener('hashchange', () => location.reload());
+  const m = /^#([\w-]{8,})\.([\w-]{22})$/.exec(location.hash);
+  m ? handy(m[1], m[2]) : tisch();
+}
+</script>
+</body>
+</html>
