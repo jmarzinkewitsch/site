@@ -6,6 +6,7 @@ function tisch() {
   const S = Spiel; let d; try { d = JSON.parse(localStorage.getItem(SPEICHER)); } catch {}
   if (!d || Date.now() - d.zeit > 12 * 3600e3) d = { raum: Netz.zufall(12), key: Netz.schluessel(), s: S.neu(), v: 1, stimme: 'live' };
   let s = d.s, netz, spricht = 0, text = '', alarm = '', wach = false; const da = {}, anfrage = {};
+  d.figur ||= 'zufall'; d.zuletzt ||= []; s.konto ||= {}; s.wetten ||= []; s.ideen ||= [];
   const link = location.href.split('#')[0] + `#${d.raum}.${d.key}`;
   document.body.className = 'tisch nacht'; $('tisch').hidden = false;
 
@@ -23,11 +24,12 @@ function tisch() {
       let was = o[Math.floor(Math.random() * o.length)].id;
       if (s.phase === 'nacht1' && p.rolle === 'wolf' && !(s.schon && s.nacht === 1)) { // dem Menschen im Rudel folgen
         const rudel = S.lebt(s).filter(q => q.rolle === 'wolf' && q !== p), mensch = rudel.find(q => !istBot(q));
-        if (mensch && !s.wahl[mensch.id]) continue;
-        was = s.wahl[(mensch || rudel.find(q => s.wahl[q.id]))?.id] || was;
+        const vor = s.wahl[(mensch || rudel.find(q => s.wahl[q.id]))?.id];
+        if (!vor && s.wahl[p.id]) continue; // eigener Vorschlag steht schon
+        was = vor || was;
       }
-      if (s.phase === 'nacht2' && p.rolle === 'hexe' && Math.random() < .5) was = 'nichts';
-      if (S.tippe(s, p.id, s.nr, was)) neu = true;
+      if (s.phase === 'nacht2' && o.some(x => x.id === 'nichts') && Math.random() < .5) was = 'nichts';
+      if (S.tippe(s, p.id, S.schritt(s, p), was)) { neu = true; delete plan[p.id]; }
     }
     return neu;
   }
@@ -63,8 +65,8 @@ function tisch() {
 
   async function erzaehle() {
     if (!s.sage || spricht || !wach) return;
-    const g = s.sage; spricht = g.nr; text = ''; zeichne();
-    const r = await Erzaehler.erzaehle(g, s.story, d.stimme, t => { if (spricht === g.nr) { text = t; zeichneText(); } });
+    const g = s.sage; spricht = g.nr; text = ''; g.idee ||= Figuren.idee(g.art, s.ideen); zeichne();
+    const r = await Erzaehler.erzaehle(g, s.story, d.stimme, Figuren.finde(s.figur), t => { if (spricht === g.nr) { text = t; zeichneText(); } });
     alarm = d.stimme === 'live' && !r.live ? 'Der Erzähler ist nicht erreichbar, die Computerstimme springt ein.' : '';
     text = r.text; spricht = 0;
     S.gesagt(s, g.nr, Date.now(), r.text); geaendert();
@@ -81,6 +83,7 @@ function tisch() {
     $('anfragen').replaceChildren(...a.map(([id, x]) => { const b = h('button', { type: 'button', textContent: 'Zulassen' }); b.onclick = () => ersetze(id); return h('p', {}, `${x.name} will mit einem anderen Handy weiterspielen. `, b); }), ...(alarm ? [h('p', { textContent: alarm })] : []));
     Erzaehler.windAn(s.phase === 'lobby' || d.stimme === 'stumm' ? 0 : istNacht() ? .5 : .16);
   }
+  const punkte = n => `${n} ${Math.abs(n) === 1 ? 'Punkt' : 'Punkte'}`;
   function zeichneNamen() {
     const jetzt = Date.now(), lob = s.phase === 'lobby', zeig = s.phase === 'ende' && s.offen;
     // Während der Nacht nicht verraten, wer noch tippt.
@@ -88,7 +91,7 @@ function tisch() {
     $('namen').replaceChildren(...s.spieler.map(p => {
       const tot = !lob && !p.lebt && !(!s.offen && s.toteJetzt.includes(p.id)), weg = !istBot(p) && jetzt - (da[p.id] || 0) > 25000;
       const li = h('li', { className: (tot ? 'tot' : '') + (weg ? ' weg' : '') + (zeig && p.rolle === 'wolf' ? ' wolf' : '') }, h('b', { textContent: p.name }));
-      const info = tot || zeig ? S.ROLLEN[p.rolle].name : lob && istBot(p) ? 'Testspieler' : weg ? 'Handy nicht verbunden' : warten.has(p.id) ? 'überlegt noch' : !lob && ['rollen', 'tag', 'wahl'].includes(s.phase) ? 'fertig' : '';
+      const info = tot || zeig ? S.ROLLEN[p.rolle].name : lob && istBot(p) ? 'Testspieler' : lob && !weg && s.konto[p.id] != null ? punkte(s.konto[p.id]) : weg ? 'Handy nicht verbunden' : warten.has(p.id) ? 'überlegt noch' : !lob && ['rollen', 'tag', 'wahl'].includes(s.phase) ? 'fertig' : '';
       if (info) li.append(h('small', { textContent: info }));
       if (lob && !istBot(p)) { const b = h('button', { type: 'button', textContent: 'Entfernen' }); b.setAttribute('aria-label', p.name + ' entfernen'); b.onclick = () => { s.spieler = s.spieler.filter(q => q !== p); s.rollen = null; geaendert(); }; li.append(b); }
       return li;
@@ -103,14 +106,16 @@ function tisch() {
     }), h('li', {}, h('span', { textContent: 'Dorfbewohner' }), h('b', { textContent: Math.max(0, n - summe) })));
     const f = S.rollenOk(s); $('hinweis').textContent = f; $('start').disabled = !!f;
     $('bots').textContent = s.spieler.some(istBot) ? 'Testspieler wieder entfernen' : 'Allein ausprobieren: mit Testspielern auffüllen'; $('bots').hidden = !s.spieler.some(istBot) && n >= 7;
-    $('schon').checked = s.schon; $('minuten').value = s.minuten; $('stimme').value = d.stimme;
+    $('schon').checked = s.schon; $('minuten').value = s.minuten; $('stimme').value = d.stimme; $('figur').value = d.figur; $('figurzeile').hidden = d.stimme !== 'live';
   }
   function zeichneText() { $('text').textContent = text; $('text').classList.toggle('lang', text.length > 170); }
   function zeichneSpiel() {
     $('titel').textContent = s.phase === 'ende' && s.offen ? { dorf: 'Das Dorf gewinnt', wolf: 'Die Werwölfe gewinnen', niemand: 'Niemand gewinnt' }[s.sieger] : s.phase.startsWith('nacht') ? `${s.nacht}. ${TITEL[s.phase]}` : TITEL[s.phase];
-    const unten = { rollen: 'Schaut heimlich auf euer Handy.', nacht1: 'Still sein. Alle tippen auf ihrem Handy.', nacht2: 'Noch ein Tipp von allen.', wahl: 'Wählt geheim auf eurem Handy.', jaeger: `${S.wer(s, s.jaeger)?.name || ''} zielt noch.` }[s.phase];
+    const unten = { rollen: 'Schaut heimlich auf euer Handy.', nacht1: 'Still sein. Alle tippen auf ihrem Handy.', nacht2: 'Jetzt wird gewettet: Wer ist wer?', wahl: 'Wählt geheim auf eurem Handy.', jaeger: `${S.wer(s, s.jaeger)?.name || ''} zielt noch.` }[s.phase];
     $('ansage').textContent = s.offen && ['morgen', 'urteil', 'schuss'].includes(s.phase) ? S.ergebnis(s) : unten || '';
     $('stimmen').replaceChildren(...(s.phase === 'urteil' && s.offen ? s.stimmen.map(x => h('li', {}, x.von + (x.fuer ? ' gegen ' : ' '), h('b', { textContent: x.fuer || 'enthält sich' }))) : []));
+    const ab = s.phase === 'ende' && s.offen && s.wetten.some(w => w.auf) ? s.abrechnung : null;
+    $('wettkoenig').hidden = !ab; $('rang').replaceChildren(...(ab || []).map(a => h('li', {}, h('span', { textContent: a.name }), h('b', { textContent: a.summe }), h('small', { textContent: a.summe === a.runde ? '' : `${a.runde > 0 ? '+' : ''}${a.runde} diesmal` }))));
     $('weiter').hidden = s.phase === 'ende' && s.offen && !spricht;
     $('weiter').textContent = spricht ? 'Erzähler überspringen' : s.phase === 'tag' ? 'Jetzt abstimmen' : /nacht|rollen|wahl|jaeger/.test(s.phase) ? 'Nicht länger warten' : 'Weiter';
     $('mehrzeit').hidden = s.phase !== 'tag'; $('abbruch').hidden = s.phase === 'ende' && s.offen; $('nochmal').hidden = !(s.phase === 'ende' && s.offen);
@@ -123,25 +128,29 @@ function tisch() {
 
   // ---------- Bedienung ----------
   const wecke = () => { wach = true; $('wecken').hidden = true; Erzaehler.wecken(); wachbleiben(); erzaehle(); };
-  $('start').onclick = () => { wecke(); if (S.start(s, Date.now())) geaendert(); };
+  $('start').onclick = () => { 
+    if (S.start(s, Date.now())) { s.figur = d.figur === 'zufall' ? Figuren.lose(d.zuletzt) : d.figur; d.zuletzt = [...d.zuletzt, s.figur].slice(-4); geaendert(); }
+    wecke(); };
   $('bots').onclick = () => {
-    if (s.spieler.some(istBot)) s.spieler = s.spieler.filter(p => !istBot(p));
+    if (s.spieler.some(istBot)) { s.spieler = s.spieler.filter(p => !istBot(p)); s.konto = {}; } // Probepunkte zählen nicht
     else for (const name of BOTNAMEN) if (s.spieler.length < (s.spieler.length && !s.spieler.every(istBot) ? 7 : 6)) s.spieler.push({ id: 'bot-' + name, name }); // einen Platz für dein Handy frei lassen
     s.rollen = null; geaendert();
   };
   $('schon').onchange = e => { s.schon = e.target.checked; geaendert(); };
   $('minuten').onchange = e => { s.minuten = +e.target.value; geaendert(); };
   $('stimme').onchange = e => { d.stimme = e.target.value; geaendert(); };
+  $('figur').append(...[{ id: 'zufall', name: 'Jede Partie jemand anderes' }, ...Figuren.FIGUREN].map(f => new Option(f.name, f.id)));
+  $('figur').onchange = e => { d.figur = e.target.value; geaendert(); };
   $('probe').onclick = async () => {
     Erzaehler.wecken(); if (spricht) return Erzaehler.stopp();
     spricht = -1; $('probe').textContent = 'Stopp';
-    const r = await Erzaehler.erzaehle({ art: 'start', fakten: `Das ist nur eine Hörprobe. Begrüße die Runde in einem einzigen Satz.${s.spieler.length ? ' Schon da: ' + s.spieler.map(p => p.name).join(', ') + '.' : ''}`, ersatz: 'Moin auf Rømø. Ich bin euer Erzähler, und ich weiß, was heute Nacht passiert.' }, [], d.stimme, t => { $('probetext').textContent = t; });
+    const r = await Erzaehler.erzaehle({ art: 'start', fakten: `Das ist nur eine Hörprobe. Begrüße die Runde in einem einzigen Satz.${s.spieler.length ? ' Schon da: ' + s.spieler.map(p => p.name).join(', ') + '.' : ''}`, idee: 'Stell dich mit deiner schlimmsten Macke vor.', ersatz: 'Moin auf Rømø. Ich bin euer Erzähler, und ich weiß, was heute Nacht passiert.' }, [], d.stimme, Figuren.finde(d.figur === 'zufall' ? Figuren.lose([]) : d.figur), t => { $('probetext').textContent = t; });
     if (!r.live) $('probetext').textContent = 'Der Erzähler ist nicht erreichbar. So klingt die Computerstimme.';
     spricht = 0; $('probe').textContent = 'Hörprobe';
   };
   $('weiter').onclick = () => { wecke(); if (spricht) return Erzaehler.stopp(); if (S.weiterKlick(s, Date.now())) geaendert(); };
   $('mehrzeit').onclick = () => { s.bis += 60000; geaendert(); };
-  const lobby = () => { const a = s; s = S.neu(); s.spieler = a.spieler.map(p => ({ id: p.id, name: p.name })); s.schon = a.schon; s.minuten = a.minuten; s.rollen = a.rollen; s.nr = a.nr + 1; s.sageNr = a.sageNr; for (const k in anfrage) delete anfrage[k]; text = ''; Erzaehler.stopp(); geaendert(); };
+  const lobby = () => { const a = s; s = S.neu(); s.spieler = a.spieler.map(p => ({ id: p.id, name: p.name })); s.schon = a.schon; s.minuten = a.minuten; s.rollen = a.rollen; s.konto = a.konto; s.nr = a.nr + 1; s.sageNr = a.sageNr; for (const k in anfrage) delete anfrage[k]; text = ''; Erzaehler.stopp(); geaendert(); };
   $('nochmal').onclick = lobby;
   let sicher = 0; $('abbruch').onclick = e => { if (Date.now() - sicher < 4000) { sicher = 0; e.target.textContent = 'Partie abbrechen'; return lobby(); } sicher = Date.now(); e.target.textContent = 'Wirklich abbrechen?'; setTimeout(() => { e.target.textContent = 'Partie abbrechen'; }, 4000); };
   $('wecken').onclick = wecke;

@@ -8,7 +8,7 @@
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#10232c">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <svg class="szene" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
@@ -48,6 +48,7 @@
       <label class="zeile"><span>In der ersten Nacht stirbt niemand</span><input type="checkbox" id="schon"></label>
       <label class="zeile"><span>Beratung am Tag</span><select id="minuten"><option value="2">2 Minuten</option><option value="3">3 Minuten</option><option value="4">4 Minuten</option><option value="6">6 Minuten</option><option value="10">10 Minuten</option></select></label>
       <label class="zeile"><span>Erzähler</span><select id="stimme"><option value="live">Live, reagiert auf euch</option><option value="geraet">Computerstimme</option><option value="stumm">Nur Text</option></select></label>
+      <label class="zeile" id="figurzeile"><span>Wer erzählt?</span><select id="figur"></select></label>
       <div class="zeile"><span id="probetext">Hört ihr ihn gut?</span><button type="button" id="probe" class="leise">Hörprobe</button></div>
       <button type="button" id="start" class="haupt">Spiel starten</button><p id="hinweis" role="status"></p>
     </form>
@@ -55,6 +56,7 @@
   <section id="spiel" hidden>
     <h1 id="titel"></h1><p id="uhr" hidden></p>
     <p id="text" aria-live="polite"></p><p id="ansage"></p><ul id="stimmen"></ul>
+    <div id="wettkoenig" hidden><h2>Wettkönig</h2><ol id="rang"></ol></div>
     <div class="knoepfe"><button type="button" id="wecken" class="haupt" hidden>Ton wieder an</button><button type="button" id="nochmal" class="haupt" hidden>Neue Partie</button><button type="button" id="weiter">Weiter</button><button type="button" id="mehrzeit">1 Minute mehr</button><button type="button" id="abbruch" class="leise">Partie abbrechen</button></div>
   </section>
   <footer><p id="zahl"></p><ul id="namen"></ul><button type="button" id="bots" class="leise"></button><div id="anfragen"></div><p id="netz" role="status"></p></footer>
@@ -63,7 +65,7 @@
 <noscript>Diese Seite braucht JavaScript.</noscript>
 
 <script src="vendor/qrcode-generator-2.0.4.js"></script>
-<script src="spiel.js?v=2"></script><script src="netz.js?v=2"></script><script src="erzaehler.js?v=2"></script><script src="handy.js?v=2"></script><script src="tisch.js?v=2"></script>
+<script src="spiel.js?v=3"></script><script src="netz.js?v=3"></script><script src="figuren.js?v=3"></script><script src="erzaehler.js?v=3"></script><script src="handy.js?v=3"></script><script src="tisch.js?v=3"></script>
 <script>
 {
   const kopf = '<path d="M14 6 26 26 24 44 40 72 50 80 60 72 76 44 74 26 86 6 66 20H34Z"/>';
