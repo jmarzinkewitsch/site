@@ -9,9 +9,32 @@ function tisch() {
   const link = location.href.split('#')[0] + `#${d.raum}.${d.key}`;
   document.body.className = 'tisch nacht'; $('tisch').hidden = false;
 
+  // ---------- Testspieler, um allein zu probieren ----------
+  const BOTNAMEN = ['Momme', 'Wiebke', 'Hauke', 'Levke', 'Ocke', 'Birte', 'Sönke'], istBot = p => p.id.startsWith('bot-');
+  let plan = {}, planNr = -1;
+  function bots(jetzt) {
+    if (['lobby', 'ende'].includes(s.phase) || !s.offen || !s.spieler.some(istBot)) return false;
+    if (planNr !== s.nr) { planNr = s.nr; plan = {}; }
+    let neu = false;
+    for (const p of S.fehlen(s).filter(istBot)) {
+      plan[p.id] ||= jetzt + 1500 + Math.random() * 5000;
+      if (jetzt < plan[p.id]) continue;
+      const o = S.auswahl(s, p); if (!o.length) continue;
+      let was = o[Math.floor(Math.random() * o.length)].id;
+      if (s.phase === 'nacht1' && p.rolle === 'wolf' && !(s.schon && s.nacht === 1)) { // dem Menschen im Rudel folgen
+        const rudel = S.lebt(s).filter(q => q.rolle === 'wolf' && q !== p), mensch = rudel.find(q => !istBot(q));
+        if (mensch && !s.wahl[mensch.id]) continue;
+        was = s.wahl[(mensch || rudel.find(q => s.wahl[q.id]))?.id] || was;
+      }
+      if (s.phase === 'nacht2' && p.rolle === 'hexe' && Math.random() < .5) was = 'nichts';
+      if (S.tippe(s, p.id, s.nr, was)) neu = true;
+    }
+    return neu;
+  }
+
   const sichere = () => { d.zeit = Date.now(); d.s = s; try { localStorage.setItem(SPEICHER, JSON.stringify(d)); } catch {} };
   function geaendert() { d.v++; sichere(); schicke(); zeichne(); erzaehle(); }
-  function schicke(nur) { for (const p of nur ? [nur] : [...s.spieler.map(p => p.id), ...Object.keys(anfrage)]) netz?.sende(p, { t: 'sicht', v: d.v, s: S.sicht(s, p) }); }
+  function schicke(nur) { for (const p of nur ? [nur] : [...s.spieler.filter(p => !istBot(p)).map(p => p.id), ...Object.keys(anfrage)]) netz?.sende(p, { t: 'sicht', v: d.v, s: S.sicht(s, p) }); }
 
   function empfang(m) {
     if (m.t === 'hi') {
@@ -53,7 +76,7 @@ function tisch() {
   function zeichne() {
     document.body.className = 'tisch ' + (istNacht() ? 'nacht' : 'tag') + (s.phase === 'lobby' ? ' vorher' : '');
     $('lobby').hidden = s.phase !== 'lobby'; $('spiel').hidden = s.phase === 'lobby';
-    zeichneNamen(); zeichneText(); if (s.phase === 'lobby') zeichneLobby(); else zeichneSpiel();
+    $('bots').hidden = s.phase !== 'lobby'; zeichneNamen(); zeichneText(); if (s.phase === 'lobby') zeichneLobby(); else zeichneSpiel();
     const a = Object.entries(anfrage).filter(([id, x]) => x.fuer && Date.now() - (da[id] || 0) < 20000);
     $('anfragen').replaceChildren(...a.map(([id, x]) => { const b = h('button', { type: 'button', textContent: 'Zulassen' }); b.onclick = () => ersetze(id); return h('p', {}, `${x.name} will mit einem anderen Handy weiterspielen. `, b); }), ...(alarm ? [h('p', { textContent: alarm })] : []));
     Erzaehler.windAn(s.phase === 'lobby' || d.stimme === 'stumm' ? 0 : istNacht() ? .5 : .16);
@@ -63,11 +86,11 @@ function tisch() {
     // Während der Nacht nicht verraten, wer noch tippt.
     const warten = ['rollen', 'tag', 'wahl'].includes(s.phase) ? new Set(S.fehlen(s).map(p => p.id)) : new Set();
     $('namen').replaceChildren(...s.spieler.map(p => {
-      const tot = !lob && !p.lebt && !(!s.offen && s.toteJetzt.includes(p.id)), weg = jetzt - (da[p.id] || 0) > 25000;
+      const tot = !lob && !p.lebt && !(!s.offen && s.toteJetzt.includes(p.id)), weg = !istBot(p) && jetzt - (da[p.id] || 0) > 25000;
       const li = h('li', { className: (tot ? 'tot' : '') + (weg ? ' weg' : '') + (zeig && p.rolle === 'wolf' ? ' wolf' : '') }, h('b', { textContent: p.name }));
-      const info = tot || zeig ? S.ROLLEN[p.rolle].name : weg ? 'Handy nicht verbunden' : warten.has(p.id) ? 'überlegt noch' : !lob && ['rollen', 'tag', 'wahl'].includes(s.phase) ? 'fertig' : '';
+      const info = tot || zeig ? S.ROLLEN[p.rolle].name : lob && istBot(p) ? 'Testspieler' : weg ? 'Handy nicht verbunden' : warten.has(p.id) ? 'überlegt noch' : !lob && ['rollen', 'tag', 'wahl'].includes(s.phase) ? 'fertig' : '';
       if (info) li.append(h('small', { textContent: info }));
-      if (lob) { const b = h('button', { type: 'button', textContent: 'Entfernen' }); b.setAttribute('aria-label', p.name + ' entfernen'); b.onclick = () => { s.spieler = s.spieler.filter(q => q !== p); s.rollen = null; geaendert(); }; li.append(b); }
+      if (lob && !istBot(p)) { const b = h('button', { type: 'button', textContent: 'Entfernen' }); b.setAttribute('aria-label', p.name + ' entfernen'); b.onclick = () => { s.spieler = s.spieler.filter(q => q !== p); s.rollen = null; geaendert(); }; li.append(b); }
       return li;
     }));
     $('zahl').textContent = lob ? (s.spieler.length ? `${s.spieler.length} dabei` : 'Noch niemand da') : `${s.spieler.filter(p => p.lebt || (!s.offen && s.toteJetzt.includes(p.id))).length} von ${s.spieler.length} leben`;
@@ -79,6 +102,7 @@ function tisch() {
       return h('li', {}, h('span', { textContent: r[k] === 1 ? S.ROLLEN[k].name : S.ROLLEN[k].mehr }), knopf(-1, S.ROLLEN[k].name + ' weniger'), h('b', { textContent: r[k] }), knopf(1, S.ROLLEN[k].name + ' mehr'));
     }), h('li', {}, h('span', { textContent: 'Dorfbewohner' }), h('b', { textContent: Math.max(0, n - summe) })));
     const f = S.rollenOk(s); $('hinweis').textContent = f; $('start').disabled = !!f;
+    $('bots').textContent = s.spieler.some(istBot) ? 'Testspieler wieder entfernen' : 'Allein ausprobieren: mit Testspielern auffüllen'; $('bots').hidden = !s.spieler.some(istBot) && n >= 7;
     $('schon').checked = s.schon; $('minuten').value = s.minuten; $('stimme').value = d.stimme;
   }
   function zeichneText() { $('text').textContent = text; $('text').classList.toggle('lang', text.length > 170); }
@@ -100,6 +124,11 @@ function tisch() {
   // ---------- Bedienung ----------
   const wecke = () => { wach = true; $('wecken').hidden = true; Erzaehler.wecken(); wachbleiben(); erzaehle(); };
   $('start').onclick = () => { wecke(); if (S.start(s, Date.now())) geaendert(); };
+  $('bots').onclick = () => {
+    if (s.spieler.some(istBot)) s.spieler = s.spieler.filter(p => !istBot(p));
+    else for (const name of BOTNAMEN) if (s.spieler.length < (s.spieler.length && !s.spieler.every(istBot) ? 7 : 6)) s.spieler.push({ id: 'bot-' + name, name }); // einen Platz für dein Handy frei lassen
+    s.rollen = null; geaendert();
+  };
   $('schon').onchange = e => { s.schon = e.target.checked; geaendert(); };
   $('minuten').onchange = e => { s.minuten = +e.target.value; geaendert(); };
   $('stimme').onchange = e => { d.stimme = e.target.value; geaendert(); };
@@ -120,7 +149,7 @@ function tisch() {
 
   const q = qrcode(0, 'M'); q.addData(link); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
   window.TISCH = { get s() { return s; }, link };
-  setInterval(() => { if (S.tick(s, Date.now())) geaendert(); else uhr(); erzaehle(); }, 400);
+  setInterval(() => { const b = bots(Date.now()); if (S.tick(s, Date.now()) || b) geaendert(); else uhr(); erzaehle(); }, 400);
   setInterval(() => { schicke(); zeichneNamen(); }, 3000);
   Netz.verbinde(d.raum, d.key, 'tisch', empfang, z => { $('netz').textContent = z ? '' : 'Keine Verbindung ins Netz. Prüft das WLAN.'; if (z) schicke(); }).then(n => { netz = n; });
   if (s.phase !== 'lobby') $('wecken').hidden = false; // nach dem Neuladen braucht der Ton einen Tipp

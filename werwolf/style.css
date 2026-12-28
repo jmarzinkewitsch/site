@@ -49,6 +49,7 @@ footer{background:var(--bg);border-radius:16px;padding:14px 18px}
 #namen .tot b{text-decoration:line-through;text-decoration-color:var(--rot);text-decoration-thickness:3px}#namen .tot{background:none}
 #namen .weg{outline:2px dashed var(--rot);outline-offset:-2px}#namen .wolf{background:var(--rot)}#namen .wolf *{color:#fff}
 #namen button{min-height:30px;padding:2px 8px;font-size:14px;font-weight:400;background:none;border-color:transparent;text-decoration:underline}
+#bots{padding-inline:0;min-height:40px}
 #anfragen p,#netz:not(:empty){margin-top:10px;font-weight:700}
 @media(max-width:820px){#lobby{display:flex;flex-direction:column;align-items:stretch}.regeln{padding:18px}#spiel{max-width:none}}
 
