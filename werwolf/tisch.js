@@ -5,6 +5,7 @@ function tisch() {
   const h = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
   const S = Spiel; let d; try { d = JSON.parse(localStorage.getItem(SPEICHER)); } catch {}
   if (!d || Date.now() - d.zeit > 12 * 3600e3) d = { raum: Netz.zufall(12), key: Netz.schluessel(), s: S.neu(), v: 1, stimme: 'live' };
+  if (/nacht[12]/.test(d.s.phase)) d.s = { ...S.neu(), spieler: d.s.spieler.map(p => ({ id: p.id, name: p.name })) }; // angefangene Partie aus einer älteren Version
   let s = d.s, netz, spricht = 0, text = '', alarm = '', wach = false; const da = {}, anfrage = {};
   d.figur ||= 'zufall'; d.zuletzt ||= []; s.konto ||= {}; s.wetten ||= []; s.ideen ||= [];
   const link = location.href.split('#')[0] + `#${d.raum}.${d.key}`;
@@ -22,14 +23,14 @@ function tisch() {
       if (jetzt < plan[p.id]) continue;
       const o = S.auswahl(s, p); if (!o.length) continue;
       let was = o[Math.floor(Math.random() * o.length)].id;
-      if (s.phase === 'nacht1' && p.rolle === 'wolf' && !(s.schon && s.nacht === 1)) { // dem Menschen im Rudel folgen
+      if (s.phase === 'nacht-wolf' && p.rolle === 'wolf' && o.length > 1) { // dem Menschen im Rudel folgen
         const rudel = S.lebt(s).filter(q => q.rolle === 'wolf' && q !== p), mensch = rudel.find(q => !istBot(q));
         const vor = s.wahl[(mensch || rudel.find(q => s.wahl[q.id]))?.id];
         if (!vor && s.wahl[p.id]) continue; // eigener Vorschlag steht schon
         was = vor || was;
       }
-      if (s.phase === 'nacht2' && o.some(x => x.id === 'nichts') && Math.random() < .5) was = 'nichts';
-      if (S.tippe(s, p.id, S.schritt(s, p), was)) { neu = true; delete plan[p.id]; }
+      if (s.phase === 'nacht-hexe' && o.some(x => x.id === 'nichts') && Math.random() < .5) was = 'nichts';
+      if (S.tippe(s, p.id, s.nr, was)) { neu = true; delete plan[p.id]; }
     }
     return neu;
   }
@@ -73,7 +74,7 @@ function tisch() {
   }
 
   // ---------- Anzeige ----------
-  const TITEL = { rollen: 'Rollen ansehen', nacht1: 'Nacht', nacht2: 'Tiefe Nacht', morgen: 'Morgengrauen', tag: 'Beratung', wahl: 'Abstimmung', urteil: 'Das Urteil', jaeger: 'Der letzte Schuss', schuss: 'Der letzte Schuss', ende: 'Ende' };
+  const TITEL = { rollen: 'Rollen ansehen', amt: 'Bürgermeisterwahl', kuer: 'Bürgermeisteramt', erbe: 'Das Amt wird vererbt', morgen: 'Morgengrauen', tag: 'Beratung', wahl: 'Abstimmung', urteil: 'Das Urteil', jaeger: 'Der letzte Schuss', schuss: 'Der letzte Schuss', ende: 'Ende' };
   const istNacht = () => /lobby|rollen|nacht/.test(s.phase);
   function zeichne() {
     document.body.className = 'tisch ' + (istNacht() ? 'nacht' : 'tag') + (s.phase === 'lobby' ? ' vorher' : '');
@@ -81,17 +82,18 @@ function tisch() {
     $('bots').hidden = s.phase !== 'lobby'; zeichneNamen(); zeichneText(); if (s.phase === 'lobby') zeichneLobby(); else zeichneSpiel();
     const a = Object.entries(anfrage).filter(([id, x]) => x.fuer && Date.now() - (da[id] || 0) < 20000);
     $('anfragen').replaceChildren(...a.map(([id, x]) => { const b = h('button', { type: 'button', textContent: 'Zulassen' }); b.onclick = () => ersetze(id); return h('p', {}, `${x.name} will mit einem anderen Handy weiterspielen. `, b); }), ...(alarm ? [h('p', { textContent: alarm })] : []));
-    Erzaehler.windAn(s.phase === 'lobby' || d.stimme === 'stumm' ? 0 : istNacht() ? .5 : .16);
+    Erzaehler.windAn(s.phase === 'lobby' || d.stimme === 'stumm' ? 0 : istNacht() ? .8 : .16);
   }
   const punkte = n => `${n} ${Math.abs(n) === 1 ? 'Punkt' : 'Punkte'}`;
   function zeichneNamen() {
     const jetzt = Date.now(), lob = s.phase === 'lobby', zeig = s.phase === 'ende' && s.offen;
     // Während der Nacht nicht verraten, wer noch tippt.
-    const warten = ['rollen', 'tag', 'wahl'].includes(s.phase) ? new Set(S.fehlen(s).map(p => p.id)) : new Set();
+    const warten = ['rollen', 'amt', 'tag', 'wahl'].includes(s.phase) ? new Set(S.fehlen(s).map(p => p.id)) : new Set();
     $('namen').replaceChildren(...s.spieler.map(p => {
       const tot = !lob && !p.lebt && !(!s.offen && s.toteJetzt.includes(p.id)), weg = !istBot(p) && jetzt - (da[p.id] || 0) > 25000;
       const li = h('li', { className: (tot ? 'tot' : '') + (weg ? ' weg' : '') + (zeig && p.rolle === 'wolf' ? ' wolf' : '') }, h('b', { textContent: p.name }));
-      const info = tot || zeig ? S.ROLLEN[p.rolle].name : lob && istBot(p) ? 'Testspieler' : lob && !weg && s.konto[p.id] != null ? punkte(s.konto[p.id]) : weg ? 'Handy nicht verbunden' : warten.has(p.id) ? 'überlegt noch' : !lob && ['rollen', 'tag', 'wahl'].includes(s.phase) ? 'fertig' : '';
+      const info = tot || zeig ? S.ROLLEN[p.rolle].name : lob && istBot(p) ? 'Testspieler' : lob && !weg && s.konto[p.id] != null ? punkte(s.konto[p.id]) : weg ? 'Handy nicht verbunden' : warten.has(p.id) ? 'überlegt noch' : !lob && ['rollen', 'amt', 'tag', 'wahl'].includes(s.phase) ? 'fertig' : '';
+      if (!lob && p.id === s.meister && !(!s.offen && s.phase === 'kuer')) li.append(h('small', { className: 'amt', textContent: 'Bürgermeisteramt' }));
       if (info) li.append(h('small', { textContent: info }));
       if (lob && !istBot(p)) { const b = h('button', { type: 'button', textContent: 'Entfernen' }); b.setAttribute('aria-label', p.name + ' entfernen'); b.onclick = () => { s.spieler = s.spieler.filter(q => q !== p); s.rollen = null; geaendert(); }; li.append(b); }
       return li;
@@ -110,14 +112,14 @@ function tisch() {
   }
   function zeichneText() { $('text').textContent = text; $('text').classList.toggle('lang', text.length > 170); }
   function zeichneSpiel() {
-    $('titel').textContent = s.phase === 'ende' && s.offen ? { dorf: 'Das Dorf gewinnt', wolf: 'Die Werwölfe gewinnen', niemand: 'Niemand gewinnt' }[s.sieger] : s.phase.startsWith('nacht') ? `${s.nacht}. ${TITEL[s.phase]}` : TITEL[s.phase];
-    const unten = { rollen: 'Schaut heimlich auf euer Handy.', nacht1: 'Still sein. Alle tippen auf ihrem Handy.', nacht2: 'Jetzt wird gewettet: Wer ist wer?', wahl: 'Wählt geheim auf eurem Handy.', jaeger: `${S.wer(s, s.jaeger)?.name || ''} zielt noch.` }[s.phase];
-    $('ansage').textContent = s.offen && ['morgen', 'urteil', 'schuss'].includes(s.phase) ? S.ergebnis(s) : unten || '';
-    $('stimmen').replaceChildren(...(s.phase === 'urteil' && s.offen ? s.stimmen.map(x => h('li', {}, x.von + (x.fuer ? ' gegen ' : ' '), h('b', { textContent: x.fuer || 'enthält sich' }))) : []));
+    $('titel').textContent = s.phase === 'ende' && s.offen ? { dorf: 'Das Dorf gewinnt', wolf: 'Die Werwölfe gewinnen', niemand: 'Niemand gewinnt' }[s.sieger] : s.phase.startsWith('nacht') ? `${s.nacht}. Nacht` : TITEL[s.phase];
+    const unten = { rollen: 'Schaut heimlich auf euer Handy.', amt: 'Redet kurz und wählt dann auf eurem Handy.', erbe: `${S.wer(s, s.meister)?.name || ''} bestimmt die Nachfolge.`, wahl: 'Wählt geheim auf eurem Handy.', jaeger: `${S.wer(s, s.jaeger)?.name || ''} zielt noch.` }[s.phase] || (s.phase.startsWith('nacht') ? 'Alle Augen zu. Nur wer aufgerufen wird, schaut aufs Handy.' : '');
+    $('ansage').textContent = s.offen && ['morgen', 'urteil', 'schuss', 'kuer'].includes(s.phase) ? S.ergebnis(s) : unten || '';
+    $('stimmen').replaceChildren(...(s.phase === 'urteil' && s.offen ? s.stimmen.map(x => h('li', {}, x.von + (x.doppelt ? ' (doppelt)' : '') + (x.fuer ? ' gegen ' : ' '), h('b', { textContent: x.fuer || 'enthält sich' }))) : []));
     const ab = s.phase === 'ende' && s.offen && s.wetten.some(w => w.auf) ? s.abrechnung : null;
     $('wettkoenig').hidden = !ab; $('rang').replaceChildren(...(ab || []).map(a => h('li', {}, h('span', { textContent: a.name }), h('b', { textContent: a.summe }), h('small', { textContent: a.summe === a.runde ? '' : `${a.runde > 0 ? '+' : ''}${a.runde} diesmal` }))));
     $('weiter').hidden = s.phase === 'ende' && s.offen && !spricht;
-    $('weiter').textContent = spricht ? 'Erzähler überspringen' : s.phase === 'tag' ? 'Jetzt abstimmen' : /nacht|rollen|wahl|jaeger/.test(s.phase) ? 'Nicht länger warten' : 'Weiter';
+    $('weiter').textContent = spricht ? 'Erzähler überspringen' : s.phase === 'tag' ? 'Jetzt abstimmen' : /nacht|rollen|wahl|jaeger|amt|erbe/.test(s.phase) ? 'Nicht länger warten' : 'Weiter';
     $('mehrzeit').hidden = s.phase !== 'tag'; $('abbruch').hidden = s.phase === 'ende' && s.offen; $('nochmal').hidden = !(s.phase === 'ende' && s.offen);
     uhr();
   }
