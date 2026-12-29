@@ -52,7 +52,7 @@
     while (karten.length < s.spieler.length) karten.push('dorf');
     const g = mischen(karten, rnd);
     s.spieler.forEach((p, i) => { p.rolle = g[i]; p.lebt = true; p.notiz = []; });
-    Object.assign(s, { nacht: 0, heil: true, gift: true, letzteWache: null, story: [], verlauf: [], meister: null, plan: [], ideen: [], sieger: null, opfer: null, gewaehlt: null, toteJetzt: [] });
+    Object.assign(s, { nacht: 0, heil: true, gift: true, letzteWache: null, story: [], verlauf: [], meister: null, plan: [], ideen: [], anekdoten: 0, sieger: null, opfer: null, gewaehlt: null, toteJetzt: [] });
     phase(s, 'rollen', now);
     sage(s, 'start', `Das Spiel beginnt. Mit dabei sind ${liste(s.spieler.map(p => p.name))}. Unter ihnen ${r.wolf === 1 ? 'ist ein Werwolf' : `sind ${r.wolf} Werwölfe`}. Alle sollen jetzt heimlich auf dem eigenen Handy ihre Rolle ansehen.`,
       `Rømø, Ende Dezember. Der Wind drückt gegen die Fenster, und draußen im Watt hat etwas geheult, das kein Hund war. Schaut jetzt heimlich auf euer Handy. Nicht alle hier sind, wer sie vorgeben zu sein.`);

@@ -42,7 +42,7 @@
         if (m.type === 'ping') ws.send(JSON.stringify({ type: 'pong', event_id: m.ping_event.event_id }));
         if (m.type === 'conversation_initiation_metadata') {
           rate = +/pcm_(\d+)/.exec(m.conversation_initiation_metadata_event.agent_output_audio_format)?.[1] || 16000;
-          ws.send(JSON.stringify({ type: 'user_message', text: `FIGUR: ${figur.text}\nEREIGNIS: ${sage.art}\nFAKTEN: ${sage.fakten}\nTON: ${sage.ton}${sage.verlauf ? `\nVERLAUF: ${sage.verlauf}` : ''}${bisher.length ? `\nBISHER: ${bisher.join(' / ')}` : ''}` }));
+          ws.send(JSON.stringify({ type: 'user_message', text: `FIGUR: ${figur.text}\nEREIGNIS: ${sage.art}\nFAKTEN: ${sage.fakten}\nTON: ${sage.ton}${sage.anekdote ? '\nANEKDOTE: ja' : ''}${sage.verlauf ? `\nVERLAUF: ${sage.verlauf}` : ''}${bisher.length ? `\nBISHER: ${bisher.join(' / ')}` : ''}` }));
         }
         if (m.type === 'agent_response') { text = m.agent_response_event.agent_response.replace(/\[[^\]]*\]\s*/g, '').trim(); if (zuletzt) beiText(text); }
         if (m.type === 'audio' && m.audio_event.audio_base_64 && !fertig) {

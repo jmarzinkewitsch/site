@@ -66,7 +66,7 @@ function tisch() {
 
   async function erzaehle() {
     if (!s.sage || spricht || !wach) return;
-    const g = s.sage; spricht = g.nr; text = ''; g.ton ||= Figuren.ton(g.art, s.ideen); zeichne();
+    const g = s.sage; spricht = g.nr; text = ''; if (!g.ton) { g.ton = Figuren.ton(g.art, s.ideen); g.anekdote = Figuren.anekdote(g.art, s.anekdoten || 0); if (Figuren.zaehlt(g.art)) s.anekdoten = (s.anekdoten || 0) + 1; } zeichne();
     const r = await Erzaehler.erzaehle(g, s.story, d.stimme, Figuren.finde(s.figur), t => { if (spricht === g.nr) { text = t; zeichneText(); } });
     alarm = d.stimme === 'live' && !r.live ? 'Der Erzähler ist nicht erreichbar, die Computerstimme springt ein.' : '';
     text = r.text; spricht = 0;
