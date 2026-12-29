@@ -14,7 +14,7 @@
   const vorschlag = n => ({
     wolf: n < 6 ? 1 : n < 11 ? 2 : 3, seherin: 1, hexe: n >= 6 ? 1 : 0, jaeger: n >= 7 ? 1 : 0, wache: n >= 8 ? 1 : 0,
   });
-  const neu = () => ({ v: 0, nr: 0, phase: 'lobby', nacht: 0, spieler: [], wahl: {}, schon: true, minuten: 4, rollen: null, konto: {}, story: [], sage: null, sageNr: 0 });
+  const neu = () => ({ v: 0, nr: 0, phase: 'lobby', nacht: 0, spieler: [], wahl: {}, schon: true, minuten: 4, rollen: null, story: [], sage: null, sageNr: 0 });
 
   const lebt = s => s.spieler.filter(p => p.lebt);
   const mit = (s, r) => lebt(s).filter(p => p.rolle === r);
@@ -30,7 +30,11 @@
     return !r.length || (r[1] && r[1][1] === r[0][1]) ? null : r[0][0];
   }
   function phase(s, name, now) { s.phase = name; s.nr++; s.wahl = {}; s.seit = now; s.fertig = 0; s.offen = true; s.bis = 0; }
-  function sage(s, art, fakten, ersatz) { s.sage = { nr: ++s.sageNr, art, fakten, ersatz }; }
+  // verlauf: was bisher öffentlich passiert ist, damit der Erzähler sich darauf beziehen kann statt etwas zu erfinden
+  function sage(s, art, fakten, ersatz) {
+    s.sage = { nr: ++s.sageNr, art, fakten, ersatz, verlauf: s.verlauf.join(' ') };
+    if (!['start', 'nacht', 'ruf'].includes(art)) s.verlauf.push(`${art === 'morgen' ? `Nacht ${s.nacht}:` : art === 'urteil' ? `Tag ${s.nacht}:` : ''} ${fakten.replace('Sag als Erstes: Alle wachen auf und öffnen die Augen. ', '').replace(/ Sag als Letztes:.*/, '')}`.trim());
+  }
 
   function rollenOk(s) {
     const r = s.rollen || vorschlag(s.spieler.length), n = s.spieler.length;
@@ -48,7 +52,7 @@
     while (karten.length < s.spieler.length) karten.push('dorf');
     const g = mischen(karten, rnd);
     s.spieler.forEach((p, i) => { p.rolle = g[i]; p.lebt = true; p.notiz = []; });
-    Object.assign(s, { nacht: 0, heil: true, gift: true, letzteWache: null, story: [], wetten: [], meister: null, plan: [], abrechnung: null, ideen: [], sieger: null, opfer: null, gewaehlt: null, toteJetzt: [] });
+    Object.assign(s, { nacht: 0, heil: true, gift: true, letzteWache: null, story: [], verlauf: [], meister: null, plan: [], ideen: [], sieger: null, opfer: null, gewaehlt: null, toteJetzt: [] });
     phase(s, 'rollen', now);
     sage(s, 'start', `Das Spiel beginnt. Mit dabei sind ${liste(s.spieler.map(p => p.name))}. Unter ihnen ${r.wolf === 1 ? 'ist ein Werwolf' : `sind ${r.wolf} Werwölfe`}. Alle sollen jetzt heimlich auf dem eigenen Handy ihre Rolle ansehen.`,
       `Rømø, Ende Dezember. Der Wind drückt gegen die Fenster, und draußen im Watt hat etwas geheult, das kein Hund war. Schaut jetzt heimlich auf euer Handy. Nicht alle hier sind, wer sie vorgeben zu sein.`);
@@ -87,29 +91,6 @@
   // Wer nach dem eigenen Tod noch etwas entscheiden darf
   const letzter = s => s.phase === 'jaeger' ? s.jaeger : s.phase === 'erbe' ? s.meister : null;
 
-  // ---------- Wetten: wer ist wer? Einmal pro Tag, auch für Tote ----------
-  const hatGewettet = (s, p) => s.wetten.some(w => w.von === p.id && w.nacht === s.nacht);
-  const darfWetten = (s, p) => s.phase === 'tag' && !hatGewettet(s, p);
-  const imSpiel = s => Object.keys(ROLLEN).filter(k => s.spieler.some(q => q.rolle === k));
-  // Früh ist mehr wert. Einzelrollen sind schwerer zu treffen als Wölfe und Dorfbewohner.
-  const wert = (s, rolle) => Math.max(2, 6 - s.nacht) + (s.spieler.filter(q => q.rolle === rolle).length === 1 ? 2 : 0);
-  function wettbar(s, p) {
-    // Wölfe kennen ihr Rudel schon.
-    const auf = lebt(s).filter(q => q !== p && !(p.rolle === 'wolf' && q.rolle === 'wolf'));
-    return [...auf.flatMap(q => imSpiel(s).filter(k => !s.wetten.some(w => w.von === p.id && w.auf === q.id && w.rolle === k)).map(k => ({ id: `w:${q.id}:${k}`, auf: q.id, rolle: k, name: `${q.name}: ${ROLLEN[k].name}` }))), { id: 'w:nichts', name: 'Keine Wette' }];
-  }
-  function abrechnen(s) {
-    const je = {};
-    for (const w of s.wetten) if (w.auf) { w.ok = wer(s, w.auf).rolle === w.rolle; w.gibt = w.ok ? w.punkte : -1; (je[w.von] ||= []).push(w); }
-    s.abrechnung = s.spieler.map(p => {
-      const runde = (je[p.id] || []).reduce((a, w) => a + w.gibt, 0);
-      s.konto[p.id] = (s.konto[p.id] || 0) + runde;
-      return { id: p.id, name: p.name, runde, summe: s.konto[p.id] };
-    }).sort((a, b) => b.summe - a.summe || b.runde - a.runde);
-    if (!s.wetten.some(w => w.auf)) return '';
-    const max = Math.max(...s.abrechnung.map(a => a.runde)), b = s.abrechnung.filter(a => a.runde === max).map(a => a.name), top = s.abrechnung.filter(a => a.summe === s.abrechnung[0].summe).map(a => a.name);
-    return ` Nebenbei wurde gewettet, wer welche Rolle hat. Am besten gewettet: ${liste(b)} mit ${max} Punkten.${s.abrechnung[0].summe !== max || top.join() !== b.join() ? ` Den ganzen Abend über führt ${liste(top)} mit ${s.abrechnung[0].summe} Punkten.` : ''}`;
-  }
   function einig(s) {
     const w = woelfe(s).map(p => s.wahl[p.id]);
     return w.every(Boolean) && new Set(w).size === 1;
@@ -121,12 +102,6 @@
   function tippe(s, id, nr, was) {
     const p = wer(s, id);
     if (!p || !p.rolle || nr !== s.nr) return false;
-    if (was.startsWith('w:')) {
-      if (!darfWetten(s, p) || !wettbar(s, p).some(o => o.id === was)) return false;
-      const [, auf, rolle] = was.split(':');
-      s.wetten.push(auf === 'nichts' ? { von: id, nacht: s.nacht } : { von: id, nacht: s.nacht, auf, rolle, punkte: wert(s, rolle) });
-      return true;
-    }
     if (fest(s, p) || !auswahl(s, p).some(o => o.id === was)) return false;
     if (s.wahl[id] === was) return false;
     s.wahl[id] = was;
@@ -194,10 +169,10 @@
     s.sieger = sieger(s);
     if (s.sieger) {
       phase(s, 'ende', now); s.offen = false;
-      const wett = abrechnen(s), w = s.spieler.filter(p => p.rolle === 'wolf').map(p => p.name);
+      const w = s.spieler.filter(p => p.rolle === 'wolf').map(p => p.name);
       const war = `${liste(w)} ${w.length > 1 ? 'waren die Werwölfe' : 'war der Werwolf'}`;
       const t = { dorf: 'Das Dorf hat gewonnen. Alle Werwölfe sind tot.', wolf: 'Die Werwölfe haben gewonnen.', niemand: 'Niemand hat überlebt. Keine Seite gewinnt.' }[s.sieger];
-      return sage(s, 'ende', `Das Spiel ist vorbei. ${t} ${war}. Überlebt: ${liste(lebt(s).map(p => p.name)) || 'niemand'}.${wett}`, `${t} ${war}.${wett}`);
+      return sage(s, 'ende', `Das Spiel ist vorbei. ${t} ${war}. Überlebt: ${liste(lebt(s).map(p => p.name)) || 'niemand'}.`, `${t} ${war}.`);
     }
     if (s.meister && !wer(s, s.meister).lebt) { s.danach = danach; phase(s, 'erbe', now); return; }
     if (!s.meister && danach === 'tag') { s.danach = danach; phase(s, 'amt', now); return; }
@@ -300,16 +275,13 @@
     Object.assign(v, { lebt: lebe, rolle: { name: ROLLEN[p.rolle].name, text: ROLLEN[p.rolle].text, art: p.rolle, notiz: [...(p.rolle === 'wolf' && kumpel.length ? [`Mit dir ${kumpel.length > 1 ? 'jagen' : 'jagt'} ${liste(kumpel)}.`] : []), ...p.notiz] } });
     if (s.phase === 'ende' && s.offen) {
       const w = p.rolle === 'wolf', g = s.sieger === (w ? 'wolf' : 'dorf');
-      return { ...v, titel: s.sieger === 'niemand' ? 'Niemand gewinnt' : g ? 'Gewonnen' : 'Verloren', text: s.sieger === 'dorf' ? 'Alle Werwölfe sind tot.' : s.sieger === 'wolf' ? 'Die Werwölfe haben das Dorf übernommen.' : 'Auf Rømø ist es sehr still geworden.', alle: alle(s), bilanz: bilanz(s, p) };
+      return { ...v, titel: s.sieger === 'niemand' ? 'Niemand gewinnt' : g ? 'Gewonnen' : 'Verloren', text: s.sieger === 'dorf' ? 'Alle Werwölfe sind tot.' : s.sieger === 'wolf' ? 'Die Werwölfe haben das Dorf übernommen.' : 'Auf Rømø ist es sehr still geworden.', alle: alle(s) };
     }
     if (s.phase.startsWith('nacht') && p.lebt && !wachRolle(s, p)) return { ...v, dunkel: true, titel: 'Augen zu', text: 'Der Erzähler sagt dir, wann du aufwachst.' };
     if (!s.offen) return { ...v, titel: 'Hört zu', text: 'Der Erzähler spricht.' };
-    const gestern = s.wetten.find(w => w.von === id && w.nacht === s.nacht && w.auf);
-    const steht = s.phase === 'tag' && gestern ? `Deine Wette: ${wer(s, gestern.auf).name} ist ${ROLLEN[gestern.rolle].name}, für ${gestern.punkte} Punkte.` : '';
-    if (darfWetten(s, p)) v.wette = wettschein(s, p);
     if (letzter(s) && letzter(s) !== id) return { ...v, ...(s.phase === 'jaeger' ? { titel: 'Der Jäger zielt', text: 'Ein Schuss ist noch übrig.' } : { titel: 'Das Amt wird vererbt', text: `${wer(s, s.meister).name} bestimmt, wer das Bürgermeisteramt übernimmt.` }) };
-    if (!p.lebt && !letzter(s)) return { ...v, titel: 'Du bist tot', text: v.wette ? 'Wetten darfst du noch. Oder leg das Handy weg, niemand wartet auf dich.' : steht || 'Du darfst nachts die Augen offen lassen. Verrate nichts und genieß die Show.' };
-    v.fest = fest(s, p); v.wahl = s.wahl[id] || null; v.steht = steht;
+    if (!p.lebt && !letzter(s)) return { ...v, titel: 'Du bist tot', text: 'Du darfst nachts die Augen offen lassen. Verrate nichts und genieß die Show.' };
+    v.fest = fest(s, p); v.wahl = s.wahl[id] || null;
     if (s.phase === 'nacht-wolf') v.rudel = woelfe(s).length > 1 ? `Mit dir ${woelfe(s).length > 2 ? 'jagen' : 'jagt'} ${liste(woelfe(s).filter(q => q !== p).map(q => q.name))}` : 'Du jagst allein';
     v.optionen = auswahl(s, p);
     const gew = wer(s, v.wahl);
@@ -343,18 +315,6 @@
     if (v.fest) v.optionen = [];
     return v;
   }
-  function wettschein(s, p) {
-    const o = wettbar(s, p).filter(x => x.auf);
-    return {
-      personen: [...new Set(o.map(x => x.auf))].map(id => ({ id, name: wer(s, id).name })),
-      rollen: imSpiel(s).map(k => ({ id: k, name: ROLLEN[k].name, plus: wert(s, k) })), erlaubt: o.map(x => x.id),
-      alt: s.wetten.filter(w => w.von === p.id && w.auf).map(w => `${wer(s, w.auf).name}: ${ROLLEN[w.rolle].name}`),
-    };
-  }
-  const bilanz = (s, p) => ({
-    wetten: s.wetten.filter(w => w.von === p.id && w.auf).map(w => ({ text: `${wer(s, w.auf).name}: ${ROLLEN[w.rolle].name}`, gibt: w.gibt })),
-    platz: 1 + s.abrechnung.filter(a => a.summe > s.konto[p.id]).length, ...s.abrechnung.find(a => a.id === p.id),
-  });
   const alle = s => s.spieler.map(q => ({ name: q.name, rolle: ROLLEN[q.rolle].name, wolf: q.rolle === 'wolf', lebt: q.lebt }));
   function ergebnis(s) {
     const t = s.toteJetzt.map(i => wer(s, i));

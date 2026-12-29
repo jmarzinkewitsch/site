@@ -42,7 +42,7 @@
         if (m.type === 'ping') ws.send(JSON.stringify({ type: 'pong', event_id: m.ping_event.event_id }));
         if (m.type === 'conversation_initiation_metadata') {
           rate = +/pcm_(\d+)/.exec(m.conversation_initiation_metadata_event.agent_output_audio_format)?.[1] || 16000;
-          ws.send(JSON.stringify({ type: 'user_message', text: `FIGUR: ${figur.text}\nEREIGNIS: ${sage.art}\nFAKTEN: ${sage.fakten}\nIDEE: ${sage.idee}${bisher.length ? `\nBISHER: ${bisher.join(' / ')}` : ''}` }));
+          ws.send(JSON.stringify({ type: 'user_message', text: `FIGUR: ${figur.text}\nEREIGNIS: ${sage.art}\nFAKTEN: ${sage.fakten}\nTON: ${sage.ton}${sage.verlauf ? `\nVERLAUF: ${sage.verlauf}` : ''}${bisher.length ? `\nBISHER: ${bisher.join(' / ')}` : ''}` }));
         }
         if (m.type === 'agent_response') { text = m.agent_response_event.agent_response.replace(/\[[^\]]*\]\s*/g, '').trim(); if (zuletzt) beiText(text); }
         if (m.type === 'audio' && m.audio_event.audio_base_64 && !fertig) {
@@ -74,7 +74,7 @@
   async function erzaehle(sage, bisher, art, figur, beiText) {
     try {
       if (art === 'live') {
-        try { return { text: await live(sage, bisher.slice(-14), figur, beiText), live: true }; }
+        try { return { text: await live(sage, bisher.slice(-6), figur, beiText), live: true }; }
         catch (e) { console.warn(e.message); }
       }
       if (art === 'stumm') { beiText(sage.ersatz); await new Promise(r => { const t = setTimeout(r, 1500 + sage.ersatz.length * 55); aktiv = () => { clearTimeout(t); r(); }; }); return { text: sage.ersatz, live: true }; }

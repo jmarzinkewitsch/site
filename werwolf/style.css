@@ -39,7 +39,6 @@ input[type=checkbox]{width:28px;min-height:28px;accent-color:var(--rot)}
 #ansage{font-weight:700;font-size:clamp(22px,2.2vw,32px)}#ansage:empty,#text:empty,#stimmen:empty{display:none}
 .tag #spiel,.tag footer{--p:1}
 .tag #spiel #text,.tag #spiel #ansage,.tag #stimmen{background:var(--feld);padding:12px 18px;border-radius:12px}
-#wettkoenig{background:var(--feld);padding:12px 18px;border-radius:12px;width:100%}#rang{margin:8px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:2px 32px}#rang li{display:grid;grid-template-columns:1fr 2.5em 6.5em;gap:8px;align-items:baseline}#rang b{text-align:right}#rang small{color:var(--leise)}
 #stimmen{display:flex;flex-wrap:wrap;gap:4px 22px}
 .knoepfe .leise{background:var(--bg)}.knoepfe{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
 footer{background:var(--bg);border-radius:16px;padding:14px 18px}
@@ -70,12 +69,7 @@ footer{background:var(--bg);border-radius:16px;padding:14px 18px}
 .alle{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.alle li{background:var(--feld);border-radius:8px;padding:8px 12px;line-height:1.2}.alle b{display:block}.alle .tot b{text-decoration:line-through}.alle .wolf{background:var(--rot);color:#fff}
 .rudel{background:var(--rot);color:#fff;font:600 28px/1.15 Grenze,serif;padding:12px 16px;border-radius:12px}
 .dunkel{--bg:#000;--ink:#5d6a6c;--leise:#465254;--feld:#0a0f11;--rand:#1a2326}
-.wetten{border-top:2px solid var(--rand);padding-top:14px}.wetten p{color:var(--leise)}
 .oder{color:var(--leise)}
-.gitter{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.gitter h2{grid-column:1/-1;font-size:24px}
-.gitter button{padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:6px;text-align:left}.gitter small{font-weight:400;font-size:15px}
-.gitter .an{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.bilanz{background:var(--feld);border-radius:12px;padding:12px 16px;display:grid;gap:4px}.bilanz p{display:flex;justify-content:space-between}.bilanz .falsch{color:var(--leise);text-decoration:line-through}
 .warnung{background:var(--rot);color:#fff;font-weight:700;padding:10px 14px;border-radius:10px}
 
 /* Vor dem Start: Namen unter dem Code, damit auf dem Laptop alles ohne Scrollen passt */

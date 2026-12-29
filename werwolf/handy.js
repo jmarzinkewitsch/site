@@ -6,12 +6,12 @@ function handy(raum, key) {
   let ich; try { ich = JSON.parse(localStorage.getItem(SPEICHER)); } catch {}
   ich ||= { id: Netz.zufall(12), name: '' };
   const merke = () => { try { localStorage.setItem(SPEICHER, JSON.stringify(ich)); } catch {} };
-  let netz, sicht = null, v = 0, offen = null, wahl = null, wette = {}, letzter = 0, gezeichnet = '';
+  let netz, sicht = null, v = 0, offen = null, wahl = null, letzter = 0, gezeichnet = '';
   document.body.className = 'handy nacht'; $('handy').hidden = false;
 
   const melde = () => ich.name && netz?.sende('tisch', { t: 'hi', id: ich.id, name: ich.name });
-  // Angekommen? Wetten und Losentscheide stehen nicht als eigene Wahl in der Sicht.
-  const da = () => sicht.nr !== offen.nr || (offen.was.startsWith('w:') ? !sicht.wette : sicht.wahl === offen.was || sicht.fest);
+  // Angekommen? Ein Losentscheid steht nicht als eigene Wahl in der Sicht.
+  const da = () => sicht.nr !== offen.nr || sicht.wahl === offen.was || sicht.fest;
   function tippe() { // so lange wiederholen, bis der Tisch den Tipp bestätigt
     if (!offen) return;
     if (da()) { offen = null; return zeichne(); }
@@ -20,7 +20,7 @@ function handy(raum, key) {
   function empfang(m) {
     if (m.t !== 'sicht' || m.v < v) return;
     letzter = Date.now(); v = m.v;
-    if (sicht?.nr !== m.s.nr) { wahl = null; wette = {}; if (sicht && !m.s.nacht && (m.s.optionen?.length || m.s.wette)) navigator.vibrate?.(60); }
+    if (sicht?.nr !== m.s.nr) { wahl = null; if (sicht && !m.s.nacht && m.s.optionen?.length) navigator.vibrate?.(60); }
     sicht = m.s;
     if (offen && da()) offen = null;
     zeichne();
@@ -37,7 +37,7 @@ function handy(raum, key) {
   function zeichne() {
     if (!ich.name) { if (gezeichnet !== 'name') { gezeichnet = 'name'; anmeldung(); } return; }
     const weg = !sicht || Date.now() - letzter > 12000;
-    const neu = JSON.stringify([sicht, weg, offen, wahl, wette]); if (neu === gezeichnet) return; gezeichnet = neu;
+    const neu = JSON.stringify([sicht, weg, offen, wahl]); if (neu === gezeichnet) return; gezeichnet = neu;
     const oben = $('handy').querySelector('.liste')?.scrollTop || 0;
     if (!sicht) return $('handy').replaceChildren(h('div', { className: 'mitte' }, h('h1', { textContent: 'Suche den Tisch …' }), h('p', { textContent: 'Das Gerät mit dem QR-Code muss die Seite offen haben.' })), umbenennen());
     const s = sicht; document.body.className = 'handy ' + (s.nacht ? 'nacht' : 'tag') + (s.dunkel ? ' dunkel' : '');
@@ -63,28 +63,11 @@ function handy(raum, key) {
         b.onclick = () => ab(wahl); teile.push(b);
       }
     }
-    if (s.steht) teile.push(h('p', { className: 'oder', textContent: s.steht }));
-    if (s.wette) teile.push(...wettschein(s.wette));
-    if (s.bilanz) {
-      const b = s.bilanz, pkt = n => `${n > 0 ? '+' : ''}${n}`;
-      teile.push(h('div', { className: 'bilanz' }, h('b', { textContent: b.wetten.length ? `Deine Wetten: ${pkt(b.runde)}` : 'Du hast nicht gewettet' }), ...b.wetten.map(w => h('p', { className: w.gibt > 0 ? '' : 'falsch' }, h('span', { textContent: w.text }), h('b', { textContent: pkt(w.gibt) }))), h('small', { textContent: `Heute Abend insgesamt ${b.summe}, Platz ${b.platz}` })));
-    }
     if (s.alle) teile.push(h('ul', { className: 'alle' }, ...s.alle.map(q => h('li', { className: (q.wolf ? 'wolf' : '') + (q.lebt ? '' : ' tot') }, h('b', { textContent: q.name }), ' ' + q.rolle))));
     if (s.rolle && s.phase !== 'ende') teile.push(rolle(s));
     if (s.phase === 'lobby' || s.phase === 'draussen') teile.push(umbenennen());
     $('handy').replaceChildren(...teile);
     const l = $('handy').querySelector('.liste'); if (l) l.scrollTop = oben;
-  }
-  function wettschein(w) {
-    const feld = (titel, l, k, geht, extra) => h('div', { className: 'gitter' }, h('h2', { textContent: titel }), ...l.map(x => {
-      const b = h('button', { type: 'button', className: wette[k] === x.id ? 'an' : '', disabled: !!offen || !geht(x) }, h('span', { textContent: x.name })); if (extra) b.append(h('small', { textContent: extra(x) }));
-      b.setAttribute('aria-pressed', wette[k] === x.id);
-      b.onclick = () => { wachbleiben(); wette = { ...wette, [k]: x.id }; if (k === 'auf' && !w.erlaubt.includes(`w:${x.id}:${wette.rolle}`)) wette.rolle = null; zeichne(); }; return b;
-    }));
-    const p = w.personen.find(x => x.id === wette.auf), r = w.rollen.find(x => x.id === wette.rolle);
-    const los = h('button', { type: 'button', className: 'haupt', disabled: !!offen || !p || !r, textContent: offen ? 'Wird übertragen …' : p && r ? `Wetten: ${p.name} ist ${r.name}` : p ? 'Wähle eine Rolle' : 'Wähle eine Person' });
-    los.onclick = () => ab(`w:${p.id}:${r.id}`);
-    return [h('div', { className: 'wetten' }, h('h2', { textContent: 'Wer ist wer?' }), h('p', { textContent: 'Eine Wette pro Tag, wenn du magst. Falsch kostet 1 Punkt, aufgelöst wird am Ende.' })), feld('Person', w.personen, 'auf', x => w.erlaubt.some(e => e.startsWith(`w:${x.id}:`))), feld('Rolle', w.rollen, 'rolle', x => !p || w.erlaubt.includes(`w:${p.id}:${x.id}`), x => `+${x.plus}`), los, ...(w.alt.length ? [h('p', { className: 'oder', textContent: `Schon gewettet: ${w.alt.join(', ')}` })] : [])];
   }
   function ab(was) { offen = { nr: sicht.nr, was }; wahl = null; tippe(); zeichne(); }
   function umbenennen() { const b = h('button', { type: 'button', className: 'leise', textContent: `Du bist nicht ${ich.name}?` }); b.onclick = () => { ich.name = ''; gezeichnet = ''; zeichne(); }; return b; }
