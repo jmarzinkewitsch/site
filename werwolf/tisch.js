@@ -128,7 +128,7 @@ function tisch() {
   // ---------- Bedienung ----------
   const wecke = () => { wach = true; $('wecken').hidden = true; Erzaehler.wecken(); wachbleiben(); erzaehle(); };
   $('start').onclick = () => { 
-    if (S.start(s, Date.now())) { s.figur = d.figur === 'zufall' ? Figuren.lose(d.zuletzt) : d.figur; d.zuletzt = [...d.zuletzt, s.figur].slice(-4); geaendert(); }
+    if (S.start(s, Date.now())) { s.figur = d.figur === 'zufall' ? Figuren.lose(d.zuletzt) : d.figur; d.zuletzt = [...d.zuletzt, s.figur].slice(-8); geaendert(); }
     wecke(); };
   $('bots').onclick = () => {
     if (s.spieler.some(istBot)) s.spieler = s.spieler.filter(p => !istBot(p));
