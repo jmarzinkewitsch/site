@@ -74,7 +74,7 @@
   async function erzaehle(sage, bisher, art, figur, beiText) {
     try {
       if (art === 'live') {
-        try { return { text: await live(sage, bisher.slice(-6), figur, beiText), live: true }; }
+        try { return { text: await live(sage, bisher.slice(-20), figur, beiText), live: true }; }
         catch (e) { console.warn(e.message); }
       }
       if (art === 'stumm') { beiText(sage.ersatz); await new Promise(r => { const t = setTimeout(r, 1500 + sage.ersatz.length * 55); aktiv = () => { clearTimeout(t); r(); }; }); return { text: sage.ersatz, live: true }; }

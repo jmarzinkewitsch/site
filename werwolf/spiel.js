@@ -33,7 +33,26 @@
   // verlauf: was bisher öffentlich passiert ist, damit der Erzähler sich darauf beziehen kann statt etwas zu erfinden
   function sage(s, art, fakten, ersatz) {
     s.sage = { nr: ++s.sageNr, art, fakten, ersatz, verlauf: s.verlauf.join(' ') };
-    if (!['start', 'nacht', 'ruf'].includes(art)) s.verlauf.push(`${art === 'morgen' ? `Nacht ${s.nacht}:` : art === 'urteil' ? `Tag ${s.nacht}:` : ''} ${fakten.replace('Sag als Erstes: Alle wachen auf und öffnen die Augen. ', '').replace(/ Sag als Letztes:.*/, '')}`.trim());
+  }
+
+  const merk = (s, x) => s.verlauf.push(x);
+  const kurz = l => liste(l.map(p => `${p.name} (${ROLLEN[p.rolle].name})`));
+  // Wie es steht. Alles davon ist am Tisch bekannt: Wer stirbt, zeigt seine Rolle.
+  function lage(s) {
+    const w = woelfe(s).length, n = lebt(s).length;
+    return sieger(s) || s.jaeger ? '' : ` Übrig sind ${n}, darunter ${w === 1 ? 'ein Werwolf' : `${w} Werwölfe`}.`;
+  }
+  // Das eine Auffällige an einer Abstimmung. Der Tisch zeigt alle Stimmen, der Erzähler muss sie nicht vorlesen.
+  function aufhaenger(s, z, p) {
+    const e = Object.entries(z).sort((a, b) => b[1] - a[1]), m = s.stimmen.find(x => x.doppelt && x.fuer);
+    if (!e.length) return 'Niemand hat eine Stimme abgegeben.';
+    if (!p) return `Gleichstand zwischen ${liste(e.filter(x => x[1] === e[0][1]).map(x => x[0]))}.`;
+    if (s.stimmen.every(x => x.von === p.name || x.fuer === p.name)) return `Alle anderen haben gegen ${p.name} gestimmt.`;
+    if (m && m.fuer === p.name && e[1] && e[0][1] - e[1][1] === 1) return `Den Ausschlag gab ${m.von} mit der doppelten Stimme aus dem Bürgermeisteramt.`;
+    if (e[1] && e[0][1] - e[1][1] === 1) return `Es war knapp: Eine Stimme mehr, und es hätte auch ${e[1][0]} treffen können.`;
+    const g = s.stimmen.find(x => x.von === p.name)?.fuer;
+    if (g && s.stimmen.some(x => x.von === g && x.fuer === p.name)) return `${p.name} und ${g} haben sich gegenseitig beschuldigt.`;
+    return `Es war deutlich: ${e[0][1]} Stimmen gegen ${p.name}${e[1] ? `, nur ${e[1][1]} gegen ${e[1][0]}` : ''}.`;
   }
 
   function rollenOk(s) {
@@ -52,9 +71,9 @@
     while (karten.length < s.spieler.length) karten.push('dorf');
     const g = mischen(karten, rnd);
     s.spieler.forEach((p, i) => { p.rolle = g[i]; p.lebt = true; p.notiz = []; });
-    Object.assign(s, { nacht: 0, heil: true, gift: true, letzteWache: null, story: [], verlauf: [], meister: null, plan: [], ideen: [], anekdoten: 0, sieger: null, opfer: null, gewaehlt: null, toteJetzt: [] });
+    Object.assign(s, { nacht: 0, heil: true, gift: true, letzteWache: null, story: [], verlauf: [], fehler: 0, meister: null, plan: [], ideen: [], anekdoten: 0, sieger: null, opfer: null, gewaehlt: null, toteJetzt: [] });
     phase(s, 'rollen', now);
-    sage(s, 'start', `Das Spiel beginnt. Mit dabei sind ${liste(s.spieler.map(p => p.name))}. Unter ihnen ${r.wolf === 1 ? 'ist ein Werwolf' : `sind ${r.wolf} Werwölfe`}. Alle sollen jetzt heimlich auf dem eigenen Handy ihre Rolle ansehen.`,
+    sage(s, 'start', `Das Spiel beginnt. Mit dabei sind ${liste(s.spieler.map(p => p.name))}. Unter ihnen ${r.wolf === 1 ? 'ist ein Werwolf' : `sind ${r.wolf} Werwölfe`}. Sag als Letztes: Seht euch jetzt alle heimlich auf dem eigenen Handy eure Rolle an.`,
       `Rømø, Ende Dezember. Der Wind drückt gegen die Fenster, und draußen im Watt hat etwas geheult, das kein Hund war. Schaut jetzt heimlich auf euer Handy. Nicht alle hier sind, wer sie vorgeben zu sein.`);
     return true;
   }
@@ -132,7 +151,7 @@
     const einer = mit(s, 'wolf').length === 1, ruf = k === 'wolf' && schonzeit(s) ? (einer ? 'Werwolf, wach auf und schau auf dein Handy.' : 'Werwölfe, wacht auf und seht euch an.') : k === 'wolf' && einer ? 'Werwolf, wach auf und such dir ein Opfer.' : RUF[k][0];
     const zu = vor === 'wolf' && einer ? 'Der Werwolf schläft wieder ein.' : vor ? RUF[vor][1] : '';
     if (vor) return sage(s, 'ruf', `${zu} Sag als Letztes: ${ruf}`, `${zu} ${ruf}`);
-    sage(s, 'nacht', `Nacht ${s.nacht} bricht an. Noch ${lebt(s).length} leben. Alle schließen jetzt die Augen und halten ihr Handy bereit.${schonzeit(s) ? ' In dieser ersten Nacht stirbt noch niemand, die Werwölfe lernen sich erst kennen.' : ''} Sag als Letztes: ${ruf}`,
+    sage(s, 'nacht', `Nacht ${s.nacht} bricht an.${lage(s)} Alle schließen jetzt die Augen und halten ihr Handy bereit.${schonzeit(s) ? ' In dieser ersten Nacht stirbt noch niemand, die Werwölfe lernen sich erst kennen.' : ''} Sag als Letztes: ${ruf}`,
       `${s.nacht === 1 ? 'Es wird Nacht auf Rømø.' : 'Die Sonne versinkt hinter dem Deich, und wieder wird es Nacht.'} Nehmt euer Handy in die Hand und schließt alle die Augen. ${ruf}`);
   }
 
@@ -146,13 +165,13 @@
     if (wolfOpfer) tote.add(wolfOpfer);
     s.hexenWahl = null; s.toteJetzt = [...tote];
     const t = sterben(s, s.toteJetzt);
-    phase(s, 'morgen', now); s.offen = false;
-    const erst = 'Sag als Erstes: Alle wachen auf und öffnen die Augen.', wahl = s.meister ? 'Jetzt darf geredet werden.' : 'Das Dorf braucht einen Bürgermeister. Redet kurz, wer es machen soll, und wählt dann auf dem Handy.';
-    sage(s, 'morgen', (t.length ? `${erst} In dieser Nacht ${t.length > 1 ? 'sind' : 'ist'} ${liste(t.map(p => `${p.name} (Rolle: ${ROLLEN[p.rolle].name})`))} gestorben.` : `${erst} In dieser Nacht ist niemand gestorben.`) + schluss(s, ` Sag als Letztes: ${wahl}`),
+    phase(s, 'morgen', now); s.offen = false; merk(s, `Nacht ${s.nacht}: ${t.length ? kurz(t) + ' gestorben' : 'niemand gestorben'}.`);
+    const erst = 'Sag als Erstes: Wacht alle auf und öffnet die Augen.', wahl = s.meister ? 'Jetzt darf geredet werden.' : 'Das Dorf braucht einen Bürgermeister. Redet kurz, wer es machen soll, und wählt dann auf dem Handy.';
+    sage(s, 'morgen', (t.length ? `${erst} In dieser Nacht ${t.length > 1 ? 'sind' : 'ist'} ${liste(t.map(p => `${p.name} (Rolle: ${ROLLEN[p.rolle].name})`))} gestorben.` : `${erst} In dieser Nacht ist niemand gestorben.`) + lage(s) + schluss(s, ` Sag als Letztes: ${wahl}`),
       `Es wird hell. Macht alle die Augen auf. ${t.length ? t.map(p => `${p.name} ist tot. Die Rolle war: ${ROLLEN[p.rolle].name}.`).join(' ') : 'Ihr zählt durch, und niemand fehlt.'}${schluss(s, '') ? '' : ' ' + wahl}`);
   }
   // Sagt dem Erzähler, womit er enden soll.
-  const schluss = (s, sonst) => s.jaeger && lebt(s).length ? ` Sag als Letztes: ${wer(s, s.jaeger).name} hat als Jäger noch einen Schuss.` : sieger(s) ? ' Sag als Letztes: Etwas hat sich gerade entschieden, die Auflösung folgt sofort.' : sonst;
+  const schluss = (s, sonst) => s.jaeger && lebt(s).length ? ` Sag als Letztes: ${wer(s, s.jaeger).name} hat als Jäger noch einen Schuss.` : sieger(s) ? ' Sag als Letztes: Und damit ist das Spiel entschieden.' : sonst;
   function sterben(s, ids) {
     const t = ids.map(i => wer(s, i));
     for (const p of t) { p.lebt = false; p.tod = s.nacht; if (p.rolle === 'jaeger') s.jaeger = p.id; }
@@ -172,14 +191,14 @@
       const w = s.spieler.filter(p => p.rolle === 'wolf').map(p => p.name);
       const war = `${liste(w)} ${w.length > 1 ? 'waren die Werwölfe' : 'war der Werwolf'}`;
       const t = { dorf: 'Das Dorf hat gewonnen. Alle Werwölfe sind tot.', wolf: 'Die Werwölfe haben gewonnen.', niemand: 'Niemand hat überlebt. Keine Seite gewinnt.' }[s.sieger];
-      return sage(s, 'ende', `Das Spiel ist vorbei. ${t} ${war}. Überlebt: ${liste(lebt(s).map(p => p.name)) || 'niemand'}.`, `${t} ${war}.`);
+      return sage(s, 'ende', `Das Spiel ist vorbei. ${t} ${war}. Überlebt: ${liste(lebt(s).map(p => p.name)) || 'niemand'}.${s.fehler ? ` Das Dorf hat ${s.fehler === 1 ? 'einmal' : `${s.fehler}-mal`} jemanden rausgewählt, der kein Werwolf war.` : ''}`, `${t} ${war}.`);
     }
     if (s.meister && !wer(s, s.meister).lebt) { s.danach = danach; phase(s, 'erbe', now); return; }
     if (!s.meister && danach === 'tag') { s.danach = danach; phase(s, 'amt', now); return; }
     if (danach === 'tag') { phase(s, 'tag', now); s.bis = now + s.minuten * 60 * SEK; } else nacht(s, now);
   }
   function kuere(s, now, id, fakten, ersatz) {
-    s.meister = id; phase(s, 'kuer', now); s.offen = false; const n = wer(s, id).name;
+    s.meister = id; phase(s, 'kuer', now); s.offen = false; const n = wer(s, id).name; merk(s, `Bürgermeisteramt: ${n}.`);
     sage(s, 'amt', `${fakten} Ab jetzt zählt die Stimme von ${n} bei jeder Abstimmung doppelt.${s.danach === 'tag' ? ' Sag als Letztes: Jetzt darf über die Werwölfe geredet werden.' : ''}`, `${ersatz} Diese Stimme zählt ab jetzt doppelt.`);
   }
   function auszaehlen(s, now) {
@@ -187,10 +206,10 @@
     const id = mehrheit(lebt(s).flatMap(p => p.id === s.meister ? [s.wahl[p.id], s.wahl[p.id]] : [s.wahl[p.id]]).filter(x => x !== 'nichts'));
     const t = sterben(s, id ? [id] : []); s.toteJetzt = id ? [id] : [];
     phase(s, 'urteil', now); s.offen = false;
-    const st = s.stimmen.filter(x => x.fuer).map(x => `${x.von} gegen ${x.fuer}`).join(', ');
     const p = t[0], z = {}; for (const x of s.stimmen) if (x.fuer) z[x.fuer] = (z[x.fuer] || 0) + (x.doppelt ? 2 : 1);
-    const summe = Object.entries(z).sort((a, b) => b[1] - a[1]).map(([n, k]) => `${n} ${k}`).join(', ');
-    sage(s, 'urteil', `Das Dorf hat abgestimmt. Stimmen: ${st || 'keine'}.${s.stimmen.some(x => x.doppelt && x.fuer) ? ` Die Stimme von ${wer(s, s.meister).name} zählt durch das Bürgermeisteramt doppelt.` : ''}${summe ? ` Zusammengezählt: ${summe}.` : ''} ${p ? `${p.name} muss das Dorf verlassen und stirbt. Die Rolle war: ${ROLLEN[p.rolle].name}.` : 'Es gab keine Mehrheit, niemand muss gehen.'}${schluss(s, '')}`,
+    if (p && p.rolle !== 'wolf') s.fehler = (s.fehler || 0) + 1;
+    merk(s, p ? `Tag ${s.nacht}: ${kurz([p])} rausgewählt.` : `Tag ${s.nacht}: keine Mehrheit.`);
+    sage(s, 'urteil', p ? `Das Dorf hat ${p.name} rausgewählt. ${p.name} stirbt. Die Rolle war: ${ROLLEN[p.rolle].name}. ${p.rolle === 'wolf' ? 'Das war ein Treffer.' : s.fehler > 1 ? `Das war ein Fehler, schon der ${s.fehler}. in dieser Partie.` : 'Das war ein Fehler.'} ${aufhaenger(s, z, p)}${lage(s)}${schluss(s, '')}` : `Keine Mehrheit, niemand muss gehen. ${aufhaenger(s, z, p)}${lage(s)}`,
       p ? `Das Dorf hat entschieden. ${p.name} muss gehen. Die Rolle war: ${ROLLEN[p.rolle].name}.` : 'Das Dorf kann sich nicht einigen. Niemand muss gehen.');
   }
   function schliesse(s, now, rnd) {
@@ -222,7 +241,7 @@
         const j = wer(s, s.jaeger), z = wer(s, s.wahl[s.jaeger]), danach = s.danach; s.jaeger = null;
         if (!z) return weiter(s, now, danach);
         sterben(s, [z.id]); s.toteJetzt = [z.id];
-        phase(s, 'schuss', now); s.offen = false; s.danach = danach;
+        phase(s, 'schuss', now); s.offen = false; s.danach = danach; merk(s, `${j.name} hat als Jäger noch ${kurz([z])} erschossen.`);
         return sage(s, 'schuss', `${j.name} war der Jäger und hat im Sterben noch geschossen. Getroffen und tot: ${z.name} (Rolle: ${ROLLEN[z.rolle].name}).`, `Ein letzter Schuss fällt. ${j.name} nimmt ${z.name} mit. Die Rolle war: ${ROLLEN[z.rolle].name}.`);
       }
       case 'schuss': return weiter(s, now, s.danach);
